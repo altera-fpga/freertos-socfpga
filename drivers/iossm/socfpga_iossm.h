@@ -187,6 +187,22 @@ iossm_context_t *iossm_open(uint32_t instance);
 int32_t iossm_close(uint32_t instance);
 
 /**
+ * @brief Check whether ECC is enabled on the DDR attached to this instance.
+ *
+ * ECC is enabled by firmware (ATF) before the application runs. The remaining
+ * ECC APIs report nothing meaningful when ECC is disabled.
+ *
+ * @param[in] xhandle iossm handle returned by open API.
+ *
+ * @return
+ * - 1 if ECC is enabled.
+ * - 0 if ECC is not present or is disabled.
+ * - -EINVAL: if iossm handle is NULL.
+ * - -EIO:    if the instance is not opened.
+ */
+int32_t iossm_is_ecc_enabled(const iossm_context_t *xhandle);
+
+/**
  * @brief Read the ecc status.
  *
  * @param[in] xhandle iossm handle returned by open API.

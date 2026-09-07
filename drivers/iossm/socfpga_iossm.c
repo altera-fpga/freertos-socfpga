@@ -93,7 +93,34 @@ iossm_context_t *iossm_open(uint32_t instance)
     iossm_handle->iossm_ip_type = 1U;
 #endif
 
+    if (iossm_is_ecc_enabled(iossm_handle) == 0)
+    {
+        ERROR("No ECC present or ECC disabled");
+    }
+
     return iossm_handle;
+}
+
+int32_t iossm_is_ecc_enabled(const iossm_context_t *xhandle)
+{
+    uint32_t ecc_status;
+
+    if (xhandle == NULL)
+    {
+        ERROR("Invalid handle");
+        return -EINVAL;
+    }
+
+    if (xhandle->iossm_instance_is_open == false)
+    {
+        ERROR("Instance is not opened");
+        return -EIO;
+    }
+
+    ecc_status = iossm_read_register(xhandle->iossm_base_addr, IOSSM_ECC_ENABLE_INFO);
+    ecc_status = ecc_status & IOSSM_ECC_ENABLE_MASK;
+
+    return (ecc_status != 0U) ? 1 : 0;
 }
 
 int32_t iossm_read_ecc_status(const iossm_context_t *xhandle)

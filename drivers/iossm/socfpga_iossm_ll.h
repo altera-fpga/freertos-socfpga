@@ -19,6 +19,7 @@
 
 #define IOSSM_ECC_ERROR_STATUS    0x300U
 #define IOSSM_ECC_COUNT_MASK      0xFFU
+#define IOSSM_ECC_OVERFLOW_MASK   0xFFFF0000U
 
 #define IOSSM_ECC_ERR_DATA_START    0x310U
 #define IOSSM_ECC_GET_ERR_TYPE(idx)      (IOSSM_ECC_ERR_DATA_START + ((idx) * \
@@ -26,6 +27,16 @@
 #define IOSSM_ECC_ERR_TYP_FIELD(data)    (((data) >> 6) & 0xFU)
 #define IOSSM_ECC_GET_ERR_OFFSET(idx)    (IOSSM_ECC_ERR_DATA_START + ((idx) * \
     8U) + 4U)
+
+/*
+ * Error type codes reported in an error queue entry. Any code not listed
+ * here is a correctable (single bit) error.
+ */
+#define IOSSM_ERR_TYPE_SINGLE_DBE           0x2U
+#define IOSSM_ERR_TYPE_MULTI_DBE            0x3U
+#define IOSSM_ERR_TYPE_WRITE_LINK_DBE       0xAU
+#define IOSSM_ERR_TYPE_READ_LINK_DBE        0xCU
+#define IOSSM_ERR_TYPE_READ_LINK_RMW_DBE    0xDU
 
 #define CALIBRATION_STAT_REG_OFFSET    0x400U
 

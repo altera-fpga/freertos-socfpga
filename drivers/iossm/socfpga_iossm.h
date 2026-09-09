@@ -94,6 +94,21 @@
 typedef void (*iossm_cb_handler_t)(void);
 
 /**
+ * @brief  IOSSM uncorrectable (double bit) error handler type
+ *
+ * Invoked from interrupt context once per uncorrectable error found in the
+ * error queue. The data at the reported location is not recoverable, so this
+ * handler decides the system policy, for example reset or safe shutdown.
+ * It runs in interrupt context, so it must not print or block.
+ *
+ * @param[in] err_type        Error type code from the error queue entry.
+ * @param[in] err_addr_offset Address offset reported for the error.
+ *
+ * @ingroup iossm_fns
+ */
+typedef void (*iossm_dbe_handler_t)(uint32_t err_type, uint32_t err_addr_offset);
+
+/**
  * @addtogroup iossm_enums
  * @{
  */
@@ -137,6 +152,10 @@ typedef struct
     uint8_t iossm_ip_type;              /*!< IP type identifier for the IOSSM instance. */
     uint8_t iossm_instance_id;          /*!< Unique instance ID of the IOSSM. */
     iossm_cb_handler_t iossm_cb_fun;    /*!< Callback function for IOSSM event handling. */
+    iossm_dbe_handler_t iossm_dbe_fun;  /*!< Handler invoked for each uncorrectable error. */
+    volatile uint32_t iossm_reported_errs;  /*!< Error queue entries already reported. */
+    volatile uint32_t iossm_sbe_count;  /*!< Correctable errors reported since driver start. */
+    volatile uint32_t iossm_dbe_count;  /*!< Uncorrectable errors reported since driver start. */
     bool iossm_instance_is_open;        /*!< Indicates whether the IOSSM instance is open (true) or closed (false). */
 } iossm_context_t;
 
@@ -282,6 +301,20 @@ int32_t iossm_ack_int(const iossm_context_t *xhandle, uint32_t interrupts);
 void iossm_set_callback(iossm_context_t *xhandle, iossm_cb_handler_t
         call_back_fun);
 
+/**
+ * @brief set the handler invoked for uncorrectable (double bit) errors.
+ *
+ * The interrupt handler decodes the error queue and calls this handler once
+ * per uncorrectable error, before the general callback set by
+ * @ref iossm_set_callback. When no handler is set the error is only logged.
+ *
+ * @param[in] xhandle     iossm handle returned by open API.
+ * @param[in] dbe_handler Handler function pointer, NULL to remove it.
+ *
+ */
+void iossm_set_dbe_handler(iossm_context_t *xhandle, iossm_dbe_handler_t
+        dbe_handler);
+
 
 /**
  * @brief clear iossm error buffers
@@ -295,7 +328,37 @@ void iossm_set_callback(iossm_context_t *xhandle, iossm_cb_handler_t
  *     - the instance is not opened.
  *     - if the response has failed.
  */
-int32_t iossm_clear_ecc_buffer(const iossm_context_t *xhandle);
+int32_t iossm_clear_ecc_buffer(iossm_context_t *xhandle);
+
+/**
+ * @brief  Get the correctable (single bit) error count for this instance.
+ *
+ * Counts the errors reported by the interrupt handler since the driver
+ * started. Clearing the error buffer does not reset it.
+ *
+ * @param[in] xhandle iossm handle returned by open API.
+ *
+ * @return
+ * - >= 0:    on success, returns the single bit error count.
+ * - -EINVAL: if iossm handle is NULL.
+ * - -EIO:    if the instance is not opened.
+ */
+int32_t iossm_get_sbe_error_count(const iossm_context_t *xhandle);
+
+/**
+ * @brief  Get the uncorrectable (double bit) error count for this instance.
+ *
+ * Counts the errors reported by the interrupt handler since the driver
+ * started. Clearing the error buffer does not reset it.
+ *
+ * @param[in] xhandle iossm handle returned by open API.
+ *
+ * @return
+ * - >= 0:    on success, returns the double bit error count.
+ * - -EINVAL: if iossm handle is NULL.
+ * - -EIO:    if the instance is not opened.
+ */
+int32_t iossm_get_dbe_error_count(const iossm_context_t *xhandle);
 
 /**
  * @brief get the error type from error index.

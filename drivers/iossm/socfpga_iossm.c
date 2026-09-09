@@ -24,6 +24,12 @@ static void *error_inj_mem_db = NULL;
 
 static iossm_context_t iossm_var[IOSSM_NUM_INSTANCE];
 
+static const socfpga_hpu_interrupt_t iossm_dbe_irq[IOSSM_NUM_INSTANCE] =
+{
+    IO96B0_DBE_IRQ,
+    IO96B1DBE_IRQ
+};
+
 void iossm_irq_handler(void *pparam);
 
 iossm_context_t *iossm_open(uint32_t instance)
@@ -49,18 +55,19 @@ iossm_context_t *iossm_open(uint32_t instance)
     }
     iossm_handle->iossm_base_addr = IOSSM0_BASE_ADDR + (instance *
             IOSSM_INSTANCE_OFFSET);
-    iossm_handle->iossm_instance_is_open = true;
-    int_ret = interrupt_register_isr(IO96B0_DBE_IRQ, iossm_irq_handler, iossm_handle);
+    int_ret = interrupt_register_isr(iossm_dbe_irq[instance], iossm_irq_handler,
+            iossm_handle);
     if (int_ret != ERR_OK)
     {
         return NULL;
     }
-    int_ret = interrupt_spi_enable(IO96B0_DBE_IRQ, SPI_INTERRUPT_TYPE_EDGE,
+    int_ret = interrupt_spi_enable(iossm_dbe_irq[instance], SPI_INTERRUPT_TYPE_EDGE,
             SPI_INTERRUPT_MODE_TARGET, GIC_INTERRUPT_PRIORITY_IOSSM);
     if (int_ret != ERR_OK)
     {
         return NULL;
     }
+    iossm_handle->iossm_instance_is_open = true;
 
     iossm_desc.base_addr = iossm_handle->iossm_base_addr;
     iossm_desc.ip_type = 0U;
@@ -145,8 +152,7 @@ int32_t iossm_read_ecc_status(const iossm_context_t *xhandle)
     return (int32_t)status;
 }
 
-
-int32_t iossm_clear_ecc_buffer(const iossm_context_t *xhandle)
+int32_t iossm_clear_ecc_buffer(iossm_context_t *xhandle)
 {
     iossm_response_data_t resp_data;
     iossm_type_t iossm_desc;
@@ -174,6 +180,9 @@ int32_t iossm_clear_ecc_buffer(const iossm_context_t *xhandle)
     {
         return -EIO;
     }
+
+    /* The queue restarts at the first entry once it has been emptied */
+    xhandle->iossm_reported_errs = 0U;
 
     status = ((resp_data.status >> 16U) & 0x7U);
     return status;
@@ -368,9 +377,85 @@ int32_t iossm_get_err_addr_offset(const iossm_context_t *xhandle, uint32_t index
     return offset;
 }
 
+static bool iossm_err_type_is_dbe(uint32_t err_type)
+{
+    bool is_dbe;
+
+    switch (err_type)
+    {
+        case IOSSM_ERR_TYPE_SINGLE_DBE:
+        case IOSSM_ERR_TYPE_MULTI_DBE:
+        case IOSSM_ERR_TYPE_WRITE_LINK_DBE:
+        case IOSSM_ERR_TYPE_READ_LINK_DBE:
+        case IOSSM_ERR_TYPE_READ_LINK_RMW_DBE:
+            is_dbe = true;
+            break;
+
+        default:
+            is_dbe = false;
+            break;
+    }
+
+    return is_dbe;
+}
+
 void iossm_irq_handler(void *pparam)
 {
     iossm_context_t *iossm_handle = (iossm_context_t *)pparam;
+    uint32_t ecc_error_status;
+    uint32_t err_count;
+    uint32_t err_type;
+    uint32_t err_offset;
+    uint32_t index;
+
+    ecc_error_status = iossm_read_register(iossm_handle->iossm_base_addr,
+            IOSSM_ECC_ERROR_STATUS);
+
+    if ((ecc_error_status & IOSSM_ECC_OVERFLOW_MASK) != 0U)
+    {
+        /* Entries were dropped, so the queue no longer lists every error */
+        ERROR("ECC error queue overflowed");
+    }
+
+    err_count = ecc_error_status & IOSSM_ECC_COUNT_MASK;
+
+    if (err_count < iossm_handle->iossm_reported_errs)
+    {
+        /* The queue shrank, so it was emptied outside of this driver */
+        iossm_handle->iossm_reported_errs = 0U;
+    }
+
+    /*
+     * An entry keeps its offset until the queue is cleared, so reporting
+     * resumes past the entries already handled by an earlier interrupt.
+     */
+    for (index = iossm_handle->iossm_reported_errs; index < err_count; index++)
+    {
+        err_type = IOSSM_ECC_ERR_TYP_FIELD(iossm_read_register(
+                iossm_handle->iossm_base_addr, IOSSM_ECC_GET_ERR_TYPE(index)));
+        err_offset = iossm_read_register(iossm_handle->iossm_base_addr,
+                IOSSM_ECC_GET_ERR_OFFSET(index));
+
+        if (iossm_err_type_is_dbe(err_type) == true)
+        {
+            iossm_handle->iossm_dbe_count++;
+            ERROR("Double bit error detected: type %x offset %x", err_type,
+                    err_offset);
+
+            if (iossm_handle->iossm_dbe_fun != NULL)
+            {
+                iossm_handle->iossm_dbe_fun(err_type, err_offset);
+            }
+        }
+        else
+        {
+            iossm_handle->iossm_sbe_count++;
+            ERROR("Single bit error detected: type %x offset %x", err_type,
+                    err_offset);
+        }
+    }
+
+    iossm_handle->iossm_reported_errs = err_count;
 
     if (iossm_handle->iossm_cb_fun != NULL)
     {
@@ -378,13 +463,54 @@ void iossm_irq_handler(void *pparam)
     }
 }
 
+int32_t iossm_get_sbe_error_count(const iossm_context_t *xhandle)
+{
+    if (xhandle == NULL)
+    {
+        ERROR("Invalid handle");
+        return -EINVAL;
+    }
+
+    if (xhandle->iossm_instance_is_open == false)
+    {
+        ERROR("Instance is not opened");
+        return -EIO;
+    }
+
+    return (int32_t)xhandle->iossm_sbe_count;
+}
+
+int32_t iossm_get_dbe_error_count(const iossm_context_t *xhandle)
+{
+    if (xhandle == NULL)
+    {
+        ERROR("Invalid handle");
+        return -EINVAL;
+    }
+
+    if (xhandle->iossm_instance_is_open == false)
+    {
+        ERROR("Instance is not opened");
+        return -EIO;
+    }
+
+    return (int32_t)xhandle->iossm_dbe_count;
+}
+
 void iossm_set_callback(iossm_context_t *xhandle, iossm_cb_handler_t call_back_fun)
 {
     xhandle->iossm_cb_fun = call_back_fun;
 }
 
+void iossm_set_dbe_handler(iossm_context_t *xhandle, iossm_dbe_handler_t dbe_handler)
+{
+    xhandle->iossm_dbe_fun = dbe_handler;
+}
+
 int32_t iossm_close(uint32_t instance)
 {
+    socfpga_interrupt_err_t int_ret;
+
     if (instance >= IOSSM_NUM_INSTANCE)
     {
         ERROR("Invalid instance");
@@ -393,6 +519,12 @@ int32_t iossm_close(uint32_t instance)
     if (iossm_var[instance].iossm_instance_is_open == false)
     {
         ERROR("Instance is not opened");
+        return -EIO;
+    }
+    int_ret = interrupt_spi_disable(iossm_dbe_irq[instance]);
+    if (int_ret != ERR_OK)
+    {
+        ERROR("Unable to disable interrupt");
         return -EIO;
     }
     iossm_var[instance].iossm_instance_is_open = false;

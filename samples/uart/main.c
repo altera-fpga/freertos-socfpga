@@ -15,8 +15,11 @@
 #include "socfpga_smmu.h"
 
 #define TASK_PRIORITY    (configMAX_PRIORITIES - 2)
+#define UART_SAMPLE_ENABLE_DMA       1
+
 void run_samples( void *arg );
 void uart_task( void );
+void uart_dma_task( void );
 
 void vApplicationTickHook( void )
 {
@@ -60,8 +63,11 @@ void samples_main()
 void run_samples( void *arg )
 {
     (void) arg;
-
+    #ifdef UART_SAMPLE_ENABLE_DMA
+    uart_dma_task();
+    #else
     uart_task();
+    #endif
 
     vTaskSuspend(NULL);
 }

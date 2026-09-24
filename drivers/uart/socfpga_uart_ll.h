@@ -50,6 +50,8 @@ void uart_disable_interrupt(uint32_t base_address, uart_interrupt_id_t id);
 uint32_t get_int_status(uint32_t base_address);
 
 void uart_config_fifo(uint32_t base_address);
+void uart_enable_dma_mode(uint32_t base_address);
+void uart_disable_dma_mode(uint32_t base_address);
 
 void uart_set_config(uint32_t base_address, uart_partity_t parity,
         uart_stop_bits_t stopbit, uint32_t wordlen);

@@ -46,6 +46,7 @@
  */
 
 #include "socfpga_defines.h"
+#include "socfpga_dma.h"
 
 /**
  * @defgroup uart UART
@@ -163,12 +164,14 @@ typedef struct uart_descriptor *uart_handle_t;
  */
 typedef enum
 {
-    UART_SET_CONFIG, /** Sets the UART configuration according to uart_config_t. */
-    UART_GET_CONFIG, /** Gets the UART configuration according to uart_config_t. */
+    UART_SET_CONFIG,    /** Sets the UART configuration according to uart_config_t. */
+    UART_GET_CONFIG,    /** Gets the UART configuration according to uart_config_t. */
     UART_GET_TX_NBYTES, /** Get the number of bytes sent in write operation. */
     UART_GET_RX_NBYTES, /** Get the number of bytes received in read operation. */
-    UART_GET_TX_STATE, /** Get the state of Tx UART peripheral*/
-    UART_GET_RX_STATE /** Get the state of Rx UART peripheral*/
+    UART_GET_TX_STATE,  /** Get the state of Tx UART peripheral. */
+    UART_GET_RX_STATE,  /** Get the state of Rx UART peripheral. */
+    UART_ENABLE_DMA,    /** Enable DMA transfer mode using uart_dma_config_t (input). */
+    UART_DISABLE_DMA,   /** Disable DMA transfer mode; buf is ignored (pass NULL). */
 } uart_ioctl_t;
 
 /**
@@ -189,6 +192,27 @@ typedef struct
     uart_stop_bits_t stop_bits; /*!< Desired stop bits options. Defined in uart_stop_bits_t. */
     uint32_t wlen; /*!< Desired word length. Valid values are from 5 to 8 */
 } uart_config_t;
+
+/**
+ * @brief DMA configuration for UART transfers.
+ *
+ * @details
+ * Used with @ref UART_ENABLE_DMA.
+ * The driver opens and configures two DMA channels:
+ * - TX: memory to UART THR (DMAC flow controller)
+ * - RX: UART RBR to memory (DMAC flow controller)
+ *
+ * @note tx_prio/rx_prio are forwarded to the DMA driver as channel priority.
+ */
+typedef struct
+{
+    uint32_t tx_instance; /*!< TX DMA instance (DMA_INSTANCE0/DMA_INSTANCE1). */
+    uint32_t tx_channel;  /*!< DMA channel for TX (DMA_CH1..DMA_CH4). */
+    uint8_t  tx_prio;     /*!< TX DMA channel priority. */
+    uint32_t rx_instance; /*!< RX DMA instance (DMA_INSTANCE0/DMA_INSTANCE1). */
+    uint32_t rx_channel;  /*!< DMA channel for RX (DMA_CH1..DMA_CH4). */
+    uint8_t  rx_prio;     /*!< RX DMA channel priority. */
+} uart_dma_config_t;
 
 /**
  * @}

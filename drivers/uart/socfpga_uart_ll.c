@@ -62,6 +62,17 @@ static void uart_deassert_reset(uint32_t instance)
 /**
  * @brief Initialize UART and configure the FIFO
  */
+/*
+    Function: uart_init
+
+    Initializes the UART controller for the FreeRTOS console.
+
+    Parameters:
+        base - Base address of the UART instance.
+
+    Returns:
+        0 on success, negative on error.
+*/
 void uart_init(uint32_t instance)
 {
     volatile int32_t i = 0;
@@ -186,6 +197,23 @@ void uart_config_fifo(uint32_t base_address)
      */
 
     WR_REG32((base_address + UART_FCR), val);
+}
+
+/**
+ * @brief Enable UART DMA mode (multi-DMA transfer mode via SDMAM shadow register)
+ */
+void uart_enable_dma_mode(uint32_t base_address)
+{
+    /* UART_SDMAM shadows the DMAM bit of FCR; value 1 selects multi-DMA mode */
+    WR_REG32((base_address + UART_SDMAM), 1U);
+}
+
+/**
+ * @brief Disable UART DMA mode
+ */
+void uart_disable_dma_mode(uint32_t base_address)
+{
+    WR_REG32((base_address + UART_SDMAM), 0U);
 }
 
 /**

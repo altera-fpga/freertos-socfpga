@@ -71,8 +71,32 @@ HSMP ?= OFF
 #Stack core count
 CORE_COUNT ?= 4
 
+# Hypervisor-guest build (default OFF = normal bare-metal).
+# BAO_GUEST=ON forces HV_GUEST_EL1 + HV_GUEST_BIN + HV_GUEST_NO_CLKMGR.
+# Optionally override IPA window: BAO_LOAD_ADDR / BAO_MEM_SIZE (or HV_GUEST_*).
+BAO_GUEST ?= OFF
+HV_GUEST_EL1 ?= OFF
+HV_GUEST_BIN ?= OFF
+HV_GUEST_NO_CLKMGR ?= OFF
+
 #Common cmake configure arguments
 CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP)
+CMAKE_ARGS += -DBAO_GUEST=$(BAO_GUEST)
+CMAKE_ARGS += -DHV_GUEST_EL1=$(HV_GUEST_EL1)
+CMAKE_ARGS += -DHV_GUEST_BIN=$(HV_GUEST_BIN)
+CMAKE_ARGS += -DHV_GUEST_NO_CLKMGR=$(HV_GUEST_NO_CLKMGR)
+ifneq ($(BAO_LOAD_ADDR),)
+CMAKE_ARGS += -DBAO_LOAD_ADDR=$(BAO_LOAD_ADDR)
+endif
+ifneq ($(BAO_MEM_SIZE),)
+CMAKE_ARGS += -DBAO_MEM_SIZE=$(BAO_MEM_SIZE)
+endif
+ifneq ($(HV_GUEST_LOAD_ADDR),)
+CMAKE_ARGS += -DHV_GUEST_LOAD_ADDR=$(HV_GUEST_LOAD_ADDR)
+endif
+ifneq ($(HV_GUEST_MEM_SIZE),)
+CMAKE_ARGS += -DHV_GUEST_MEM_SIZE=$(HV_GUEST_MEM_SIZE)
+endif
 
 #demo path for hello world and demo applications
 DEMO_PATH := FreeRTOS/Demo/SOCFPGA/apps

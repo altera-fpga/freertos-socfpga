@@ -105,6 +105,12 @@ iossm_context_t *iossm_open(uint32_t instance)
         ERROR("No ECC present or ECC disabled");
     }
 
+    if (iossm_enable_ecc_interrupts(iossm_handle) != 0)
+    {
+        ERROR("Failed to enable ECC interrupt notifications");
+        return NULL;
+    }
+
     return iossm_handle;
 }
 
@@ -128,6 +134,46 @@ int32_t iossm_is_ecc_enabled(const iossm_context_t *xhandle)
     ecc_status = ecc_status & IOSSM_ECC_ENABLE_MASK;
 
     return (ecc_status != 0U) ? 1 : 0;
+}
+
+int32_t iossm_get_calibration_state(const iossm_context_t *xhandle,
+        iossm_cal_state_t *state)
+{
+    uint32_t status;
+
+    if ((xhandle == NULL) || (state == NULL))
+    {
+        ERROR("Invalid handle");
+        return -EINVAL;
+    }
+
+    if (xhandle->iossm_instance_is_open == false)
+    {
+        ERROR("Instance is not opened");
+        return -EIO;
+    }
+
+    status = iossm_read_register(xhandle->iossm_base_addr,
+            CALIBRATION_STAT_REG_OFFSET);
+
+    if ((status & IOSSM_STATUS_CAL_BUSY) != 0U)
+    {
+        *state = IOSSM_CAL_STATE_BUSY;
+    }
+    else if ((status & IOSSM_STATUS_CAL_FAIL) != 0U)
+    {
+        *state = IOSSM_CAL_STATE_FAIL;
+    }
+    else if ((status & IOSSM_STATUS_CAL_SUCCESS) != 0U)
+    {
+        *state = IOSSM_CAL_STATE_SUCCESS;
+    }
+    else
+    {
+        *state = IOSSM_CAL_STATE_UNKNOWN;
+    }
+
+    return 0;
 }
 
 int32_t iossm_read_ecc_status(const iossm_context_t *xhandle)
@@ -274,7 +320,7 @@ int32_t iossm_inject_dbit_err(const iossm_context_t *xhandle)
     return 0;
 }
 
-int32_t iossm_mask_int(const iossm_context_t *xhandle, uint32_t interrupts)
+int32_t iossm_mask_int(const iossm_context_t *xhandle, uint32_t mask_bits)
 {
     iossm_response_data_t resp_data;
     iossm_type_t iossm_desc;
@@ -294,8 +340,7 @@ int32_t iossm_mask_int(const iossm_context_t *xhandle, uint32_t interrupts)
     iossm_desc.base_addr = xhandle->iossm_base_addr;
     iossm_desc.ip_type = xhandle->iossm_ip_type;
     iossm_desc.instance_id = xhandle->iossm_instance_id;
-    /*send command to mask the interrupts*/
-    resp_data = iossm_send_command(&iossm_desc, ECC_INT_MASK, interrupts);
+    resp_data = iossm_send_command(&iossm_desc, ECC_INT_MASK, mask_bits);
 
     if ((resp_data.status & 1U) != 1U)
     {
@@ -303,6 +348,11 @@ int32_t iossm_mask_int(const iossm_context_t *xhandle, uint32_t interrupts)
     }
 
     return 0;
+}
+
+int32_t iossm_enable_ecc_interrupts(const iossm_context_t *xhandle)
+{
+    return iossm_mask_int(xhandle, IOSSM_ECC_INT_MASK_NONE);
 }
 
 int32_t iossm_ack_int(const iossm_context_t *xhandle, uint32_t interrupts)
@@ -399,9 +449,9 @@ static bool iossm_err_type_is_dbe(uint32_t err_type)
     return is_dbe;
 }
 
-void iossm_irq_handler(void *pparam)
+static void iossm_decode_error_queue(iossm_context_t *iossm_handle,
+        bool invoke_callback)
 {
-    iossm_context_t *iossm_handle = (iossm_context_t *)pparam;
     uint32_t ecc_error_status;
     uint32_t err_count;
     uint32_t err_type;
@@ -457,10 +507,36 @@ void iossm_irq_handler(void *pparam)
 
     iossm_handle->iossm_reported_errs = err_count;
 
-    if (iossm_handle->iossm_cb_fun != NULL)
+    if ((invoke_callback == true) && (iossm_handle->iossm_cb_fun != NULL))
     {
         iossm_handle->iossm_cb_fun();
     }
+}
+
+int32_t iossm_process_ecc_errors(iossm_context_t *xhandle)
+{
+    if (xhandle == NULL)
+    {
+        ERROR("Invalid handle");
+        return -EINVAL;
+    }
+
+    if (xhandle->iossm_instance_is_open == false)
+    {
+        ERROR("Instance is not opened");
+        return -EIO;
+    }
+
+    iossm_decode_error_queue(xhandle, true);
+
+    return 0;
+}
+
+void iossm_irq_handler(void *pparam)
+{
+    iossm_context_t *iossm_handle = (iossm_context_t *)pparam;
+
+    iossm_decode_error_queue(iossm_handle, true);
 }
 
 int32_t iossm_get_sbe_error_count(const iossm_context_t *xhandle)

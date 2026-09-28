@@ -167,7 +167,7 @@ typedef enum {
     USB1IRQ, /*!< USB1 Interrupt */
 
     /*MPFE interrupt*/
-    IO96B0_DBE_IRQ, /*!< IO96B0 Double Bit Error Interrupt */
+    IO96B0_DBE_IRQ, /*!< IO96B0 ECC interrupt (correctable and uncorrectable) */
 
     /*SDMMC/NAND interrupts*/
     SDMMC_IRQ, /*!< SDMMC Interrupt */
@@ -209,7 +209,7 @@ typedef enum {
     CLKMGR_IRQ, /*!< Clock Manager Interrupt */
 
     /*MPFE block interrupts*/
-    IO96B1DBE_IRQ, /*!< IO96B1 Double Bit Error Interrupt */
+    IO96B1DBE_IRQ, /*!< IO96B1 ECC interrupt (correctable and uncorrectable) */
 
     /*Watchdog 2/3 interrupts*/
     WDOG2IRQ = 157, /*!< Watchdog 2 Interrupt */

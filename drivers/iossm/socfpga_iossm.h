@@ -72,6 +72,13 @@
 #define IOSSM_RD_ECC_DBL_BIT              (1U << 12U)  /*!< Double-bit ECC error during read. */
 #define IOSSM_RMW_ECC_DBL_BIT             (1U << 13U)  /*!< Double-bit ECC error during read-modify-write. */
 
+/*
+ * IOSSM mailbox ECC interrupt mask (opcode 0x105). A set bit suppresses the
+ * corresponding @ref IOSSM_ECC_CRCT_EVENT_DET (and related) event from
+ * asserting the IO96B GIC line. Zero leaves all event types unmasked.
+ */
+#define IOSSM_ECC_INT_MASK_NONE           0U
+
 #define IOSSM_INSTANCE_OFFSET    (0x400000U)           /*!< Offset between IOSSM hardware instances. */
 #define IOSSM_SINGLE_BIT_ERR     (0U)                  /*!< Indicator for single-bit ECC error. */
 #define IOSSM_DOUBLE_BIT_ERR     (1U)                  /*!< Indicator for double-bit ECC error. */
@@ -133,6 +140,17 @@ typedef enum
     IOSSM_OUT_OF_BAND, /*!< ECC is stored out-of-band (separately from the main data). */
     IOSSM_IN_LINE      /*!< ECC is stored in-line (alongside the main data). */
 } iossm_ecc_type_t;
+
+/**
+ * @brief IOSSM memory calibration state (IOSSM status register at 0x400).
+ */
+typedef enum
+{
+    IOSSM_CAL_STATE_SUCCESS, /*!< Calibration completed successfully. */
+    IOSSM_CAL_STATE_FAIL,    /*!< Calibration failed. */
+    IOSSM_CAL_STATE_BUSY,    /*!< Calibration still in progress. */
+    IOSSM_CAL_STATE_UNKNOWN  /*!< No recognized calibration status bit is set. */
+} iossm_cal_state_t;
 
 /**
  * @}
@@ -222,6 +240,23 @@ int32_t iossm_close(uint32_t instance);
 int32_t iossm_is_ecc_enabled(const iossm_context_t *xhandle);
 
 /**
+ * @brief Read memory calibration state for this IOSSM instance.
+ *
+ * Reads the same status register ATF polls during boot (cal success / fail /
+ * busy). Does not start or restart calibration.
+ *
+ * @param[in]  xhandle iossm handle returned by open API.
+ * @param[out] state   Calibration state on success.
+ *
+ * @return
+ * - 0 on success.
+ * - -EINVAL: if @a xhandle or @a state is NULL.
+ * - -EIO:    if the instance is not opened.
+ */
+int32_t iossm_get_calibration_state(const iossm_context_t *xhandle,
+        iossm_cal_state_t *state);
+
+/**
  * @brief Read the ecc status.
  *
  * @param[in] xhandle iossm handle returned by open API.
@@ -234,10 +269,14 @@ int32_t iossm_is_ecc_enabled(const iossm_context_t *xhandle);
 int32_t iossm_read_ecc_status(const iossm_context_t *xhandle);
 
 /**
- * @brief Mask the ecc interrupt on IO96B.
+ * @brief Set the IOSSM ECC interrupt mask.
  *
- * @param[in] xhandle    iossm handle returned by open API.
- * @param[in] interrupts interrupts to be masked.
+ * Each set bit masks (disables) the matching event type. Pass
+ * @ref IOSSM_ECC_INT_MASK_NONE so both correctable and uncorrectable errors
+ * can assert the IO96B interrupt line.
+ *
+ * @param[in] xhandle   iossm handle returned by open API.
+ * @param[in] mask_bits Event types to mask off.
  *
  * @return
  * - 0 on success
@@ -246,7 +285,16 @@ int32_t iossm_read_ecc_status(const iossm_context_t *xhandle);
  *     - the instance is not opened.
  *     - if the response has failed.
  */
-int32_t iossm_mask_int(const iossm_context_t *xhandle, uint32_t interrupts);
+int32_t iossm_mask_int(const iossm_context_t *xhandle, uint32_t mask_bits);
+
+/**
+ * @brief Unmask all IOSSM ECC interrupt event types (correctable and uncorrectable).
+ *
+ * @param[in] xhandle iossm handle returned by open API.
+ *
+ * @return Same as @ref iossm_mask_int.
+ */
+int32_t iossm_enable_ecc_interrupts(const iossm_context_t *xhandle);
 
 /**
  * @brief Inject single bit error.
@@ -331,10 +379,27 @@ void iossm_set_dbe_handler(iossm_context_t *xhandle, iossm_dbe_handler_t
 int32_t iossm_clear_ecc_buffer(iossm_context_t *xhandle);
 
 /**
+ * @brief Walk the ECC error queue and report any new entries.
+ *
+ * Uses the same logic as the IO96B interrupt handler. Call from task
+ * context to drain new entries from the hardware error queue.
+ *
+ * @param[in] xhandle iossm handle returned by open API.
+ *
+ * @return
+ * - 0 on success
+ * - -EINVAL: if iossm handle is NULL.
+ * - -EIO:    if the instance is not opened.
+ */
+int32_t iossm_process_ecc_errors(iossm_context_t *xhandle);
+
+/**
  * @brief  Get the correctable (single bit) error count for this instance.
  *
- * Counts the errors reported by the interrupt handler since the driver
- * started. Clearing the error buffer does not reset it.
+ * Counts correctable errors logged in the hardware queue and reported by
+ * the ISR or @ref iossm_process_ecc_errors. Injected SBE on this platform
+ * may only update mailbox interrupt status (see @ref iossm_ack_int) without
+ * a queue entry, so this count can stay zero while ack still succeeds.
  *
  * @param[in] xhandle iossm handle returned by open API.
  *
@@ -348,8 +413,8 @@ int32_t iossm_get_sbe_error_count(const iossm_context_t *xhandle);
 /**
  * @brief  Get the uncorrectable (double bit) error count for this instance.
  *
- * Counts the errors reported by the interrupt handler since the driver
- * started. Clearing the error buffer does not reset it.
+ * Counts errors reported by the ISR or @ref iossm_process_ecc_errors since
+ * the driver started. Clearing the error buffer does not reset it.
  *
  * @param[in] xhandle iossm handle returned by open API.
  *

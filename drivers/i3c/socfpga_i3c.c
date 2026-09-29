@@ -1972,7 +1972,6 @@ void i3c_isr(void *param)
     i3c_handle_t i3c_handle = (i3c_handle_t)param;
     uint8_t instance = i3c_handle->instance;
     uint32_t status;
-    uint32_t count;
     uint32_t ibi_status;
     uint8_t ibi_sts = 0U;
     uint8_t ibi_id = 0U;
@@ -2005,14 +2004,21 @@ void i3c_isr(void *param)
     if ((status & I3C_IBI_THLD_STS_INTR) != 0U)
     {
         clear_mask |= I3C_IBI_THLD_STS_INTR;
-        count = i3c_ll_get_ibi_count(i3c_handle->base_addr);
 
-        while (count > 0U)
+        /* Stop re-IBI storm (P3T1755 keeps requesting until Temp is read) */
+        i3c_ll_disable_interrupt(i3c_handle->base_addr, I3C_IBI_THLD_STS_INTR);
+        // count = i3c_ll_get_ibi_count(i3c_handle->base_addr);
+
+        do
         {
             (void)memset(payload, 0, sizeof(payload));
             read_len = 0U;
             ibi_status = i3c_ll_get_ibi_status(i3c_handle->base_addr);
             i3c_ll_get_ibi_fields(ibi_status, &ibi_sts, &ibi_id, &data_len);
+            if (ibi_id == 0U)
+            {
+                break;
+            }
             ibi_addr = (uint8_t)(ibi_id >> 1U);
             is_sir = ((ibi_addr != I3C_HOT_JOIN_ADDR) &&
                     ((ibi_id & I3C_IBI_RNW_MASK) != 0U));
@@ -2038,14 +2044,14 @@ void i3c_isr(void *param)
                         data_len, 0U);
             }
 
-            if (i3c_handle->ibi_callback_fn != NULL)
+            if ((is_sir == true) && (is_ibi_acked == true) &&
+                (i3c_handle->ibi_callback_fn != NULL))
             {
                 i3c_handle->ibi_callback_fn(ibi_id, ibi_sts, payload,
                         read_len, i3c_handle->ibi_cb_usercontext);
             }
 
-            count--;
-        }
+        } while (i3c_ll_get_ibi_count(i3c_handle->base_addr) > 0U);
     }
 
     i3c_ll_clear_intr_status(i3c_handle->base_addr, clear_mask);

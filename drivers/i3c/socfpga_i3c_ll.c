@@ -947,8 +947,13 @@ uint32_t i3c_ll_get_ibi_count(uint32_t base_addr)
     uint32_t count;
 
     queue_level = RD_REG32(base_addr + I3C_QUEUE_STATUS_LEVEL);
-    count = (queue_level & I3C_QUEUE_STATUS_LEVEL_IBI_BUF_BLR_MASK) >>
-            I3C_QUEUE_STATUS_LEVEL_IBI_BUF_BLR_POS;
+
+    /* Number of IBI status entries pending (not payload bytes).
+    * Use STS_CNT so zero-payload IBIs (e.g. P3T1755) are still counted;
+    * IBI_BUF_BLR stays 0 when there is no IBI data. */
+
+    count = (queue_level & I3C_QUEUE_STATUS_LEVEL_IBI_STS_CNT_MASK) >>
+        I3C_QUEUE_STATUS_LEVEL_IBI_STS_CNT_POS;
     return count;
 }
 
@@ -1031,12 +1036,19 @@ void i3c_ll_set_default_data_thresholds(uint32_t base_addr)
 
 void i3c_ll_set_ibi_defaults(uint32_t base_addr)
 {
+    uint32_t value;
+
     WR_REG32((base_addr + I3C_IBI_SIR_REQ_REJECT), SIR_REQ_REJECT_MASK);
     WR_REG32((base_addr + I3C_IBI_MR_REQ_REJECT), MR_REQ_REJECT_MASK);
     WR_REG32((base_addr + I3C_IBI_QUEUE_CTRL),
             (I3C_IBI_QUEUE_CTRL_NOTIFY_SIR_REJECTED_MASK |
             I3C_IBI_QUEUE_CTRL_NOTIFY_MR_REJECTED_MASK |
             I3C_IBI_QUEUE_CTRL_NOTIFY_HJ_REJECTED_MASK));
+    // make one IBI enough to interrupt, instead of HW default of two
+    value = RD_REG32(base_addr + I3C_QUEUE_THLD_CTRL);
+    value &= ~I3C_QUEUE_THLD_CTRL_IBI_STATUS_THLD_MASK; /* IRQ on 1st IBI */
+    WR_REG32(base_addr + I3C_QUEUE_THLD_CTRL, value);
+
 }
 
 /* HAL-accessible transfer command APIs. */

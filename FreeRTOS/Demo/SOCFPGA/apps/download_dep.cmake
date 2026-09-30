@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.5...3.28)
 
 # Hypervisor-guest / raw-.bin builds do not need SOF or PFG flash-image deps.
-# -DBAO_GUEST=ON or -DHV_GUEST_BIN=ON may already be in the CMake cache when
+# -DHYPERVISOR_GUEST=ON or -DHV_GUEST_BIN=ON may already be in the CMake cache when
 # this file is included from a sample (before FetchContent loads the SDK).
-if(BAO_GUEST OR HV_GUEST_BIN)
+if(HYPERVISOR_GUEST OR HV_GUEST_BIN)
     message(STATUS "HV guest build: skipping SOF/PFG download_dep.cmake")
     return()
 endif()

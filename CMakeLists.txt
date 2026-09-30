@@ -57,8 +57,8 @@ message(STATUS "Build Type : ${CMAKE_BUILD_TYPE}")
 # Hypervisor-guest build options
 # ---------------------------------------------------------------------------
 # Two primary product builds:
-#   1) Normal / bare-metal (default): all HV_GUEST_* and BAO_GUEST OFF
-#   2) Hypervisor guest: -DBAO_GUEST=ON (or enable HV_GUEST_* individually)
+#   1) Normal / bare-metal (default): all HV_GUEST_* and HYPERVISOR_GUEST OFF
+#   2) Hypervisor guest: -DHYPERVISOR_GUEST=ON (or enable HV_GUEST_* individually)
 #
 # The three HV_GUEST_* flags are orthogonal and hypervisor-agnostic:
 #
@@ -71,28 +71,28 @@ message(STATUS "Build Type : ${CMAKE_BUILD_TYPE}")
 #                        mapped to this guest; compile out clkmgr / rstmgr
 #                        touches in the UART LL driver and stub uart_set_baud.
 #
-# BAO_GUEST is a convenience umbrella: when ON it FORCEs all three HV_GUEST_*
-# options ON and adds BAO_GUEST=1 for Bao-specific app glue.
+# HYPERVISOR_GUEST is a convenience umbrella: when ON it FORCEs all three HV_GUEST_*
+# options ON and adds HYPERVISOR_GUEST=1 for HYPERVISOR-specific app glue.
 #
 # When all four flags are OFF the build is byte-compatible with the normal
 # standalone bare-metal image.
 option(HV_GUEST_EL1       "Guest enters at EL1 (any AArch64 hypervisor)"                       OFF)
 option(HV_GUEST_BIN       "Build as a raw .bin at a parametric IPA (HV_GUEST_LOAD_ADDR/SIZE)" OFF)
 option(HV_GUEST_NO_CLKMGR "Clock/reset manager not passed through to this guest"               OFF)
-option(BAO_GUEST          "Build as a Bao hypervisor guest (umbrella: forces all HV_GUEST_*)" OFF)
+option(HYPERVISOR_GUEST          "Build as a HYPERVISOR hypervisor guest (umbrella: forces all HV_GUEST_*)" OFF)
 
-if(BAO_GUEST)
+if(HYPERVISOR_GUEST)
     set(HV_GUEST_EL1       ON CACHE BOOL "Guest enters at EL1 (any AArch64 hypervisor)"                       FORCE)
     set(HV_GUEST_BIN       ON CACHE BOOL "Build as a raw .bin at a parametric IPA (HV_GUEST_LOAD_ADDR/SIZE)" FORCE)
     set(HV_GUEST_NO_CLKMGR ON CACHE BOOL "Clock/reset manager not passed through to this guest"               FORCE)
 endif()
 
-# Backwards-compat: -DBAO_LOAD_ADDR= / -DBAO_MEM_SIZE= mirror onto HV_GUEST_*.
-if(DEFINED BAO_LOAD_ADDR AND NOT DEFINED HV_GUEST_LOAD_ADDR)
-    set(HV_GUEST_LOAD_ADDR "${BAO_LOAD_ADDR}" CACHE STRING "Hypervisor-guest load address (IPA)" FORCE)
+# Backwards-compat: -DHYPERVISOR_LOAD_ADDR= / -DHYPERVISOR_MEM_SIZE= mirror onto HV_GUEST_*.
+if(DEFINED HYPERVISOR_LOAD_ADDR AND NOT DEFINED HV_GUEST_LOAD_ADDR)
+    set(HV_GUEST_LOAD_ADDR "${HYPERVISOR_LOAD_ADDR}" CACHE STRING "Hypervisor-guest load address (IPA)" FORCE)
 endif()
-if(DEFINED BAO_MEM_SIZE AND NOT DEFINED HV_GUEST_MEM_SIZE)
-    set(HV_GUEST_MEM_SIZE  "${BAO_MEM_SIZE}" CACHE STRING "Hypervisor-guest memory size in bytes" FORCE)
+if(DEFINED HYPERVISOR_MEM_SIZE AND NOT DEFINED HV_GUEST_MEM_SIZE)
+    set(HV_GUEST_MEM_SIZE  "${HYPERVISOR_MEM_SIZE}" CACHE STRING "Hypervisor-guest memory size in bytes" FORCE)
 endif()
 
 if(HV_GUEST_BIN)
@@ -116,11 +116,11 @@ if(HV_GUEST_NO_CLKMGR)
     add_compile_definitions(HV_GUEST_NO_CLKMGR=1)
 endif()
 
-if(BAO_GUEST)
-    add_compile_definitions(BAO_GUEST=1)
-    message(STATUS "BAO_GUEST : ON (umbrella) load=${HV_GUEST_LOAD_ADDR} size=${HV_GUEST_MEM_SIZE}")
+if(HYPERVISOR_GUEST)
+    add_compile_definitions(HYPERVISOR_GUEST=1)
+    message(STATUS "HYPERVISOR_GUEST : ON (umbrella) load=${HV_GUEST_LOAD_ADDR} size=${HV_GUEST_MEM_SIZE}")
 else()
-    message(STATUS "BAO_GUEST : OFF")
+    message(STATUS "HYPERVISOR_GUEST : OFF")
 endif()
 message(STATUS "  HV_GUEST_EL1       : ${HV_GUEST_EL1}")
 message(STATUS "  HV_GUEST_BIN       : ${HV_GUEST_BIN}")

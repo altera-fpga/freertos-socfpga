@@ -223,16 +223,16 @@ The following parameters can be specified during the CMake configuration stage:
 - **Normal vs. hypervisor-guest build**<br>
   By default the SDK builds a **normal bare-metal** image (boots via ATF/U-Boot at EL3→EL1, load address `0x82000000`, owns clock/reset managers, can produce SD/QSPI images).
 
-  To build as an **AArch64 hypervisor guest** (e.g. Bao), use the umbrella option:
+  To build as an **AArch64 hypervisor guest** (e.g. HYPERVISOR), use the umbrella option:
   ```bash
-  -DBAO_GUEST=ON -DBAO_LOAD_ADDR=0x90000000 -DBAO_MEM_SIZE=0x04000000
+  -DHYPERVISOR_GUEST=ON -DHYPERVISOR_LOAD_ADDR=0x90000000 -DHYPERVISOR_MEM_SIZE=0x04000000
   ```
   Or via the Makefile:
   ```bash
-  make BAO_GUEST=ON BAO_LOAD_ADDR=0x90000000 BAO_MEM_SIZE=0x04000000 <app>
+  make HYPERVISOR_GUEST=ON HYPERVISOR_LOAD_ADDR=0x90000000 HYPERVISOR_MEM_SIZE=0x04000000 <app>
   ```
 
-  `BAO_GUEST=ON` forces three orthogonal guards (also settable individually for non-Bao hypervisors):
+  `HYPERVISOR_GUEST=ON` forces three orthogonal guards (also settable individually for non-HYPERVISOR hypervisors):
 
   | CMake option | Effect when ON |
   |--------------|----------------|

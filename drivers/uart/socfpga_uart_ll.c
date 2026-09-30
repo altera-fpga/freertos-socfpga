@@ -78,7 +78,7 @@ void uart_init(uint32_t instance)
      * boot loader has already enabled the peripheral clock and brought the
      * UART out of reset before our entry, so we only need to (re)configure
      * the FIFO here. Touching the clock or reset MMIO would cause a stage-2
-     * fault and abort the VM under Bao. */
+     * fault and abort the VM under HYPERVISOR. */
     uart_config_fifo(GET_UART_BASE_ADDRESS(instance));
 #else
     volatile int32_t i = 0;

@@ -96,6 +96,25 @@ static i3c_handle_t g_i3c_handle;
 static uint16_t g_sensor_addr;
 static bool g_sensor_is_i2c;
 
+#define ENABLE_I3C_IBI_SAMPLE    1
+#define IBI_PAYLOAD_MAX          32U
+#define IBI_WAIT_MS              5000U
+#define NUM_IBI_EVENTS           5U
+
+/* Conf: continuous + interrupt mode (TM=1); optional FQ/rate bits as needed */
+#define CFG_IBI_INTERRUPT        0x02U
+
+
+#if ENABLE_I3C_IBI_SAMPLE
+static volatile bool ibi_pending;
+static uint8_t ibi_payload[IBI_PAYLOAD_MAX];
+static volatile uint8_t ibi_payload_len;
+static volatile uint8_t ibi_status;
+static volatile uint8_t ibi_id;
+static osal_semaphore_def_t ibi_event_sem_mem;
+static osal_semaphore_t ibi_event_sem;
+#endif
+
 /* Structure to describe the devices connected to the I3C bus. I3C controller supports both
  * I3C devices and legacy I2C devices. For I3C devices both the static address and
  * preferred dynamic address is set as zero and  device_id is set with the PID of the slave device.
@@ -118,6 +137,26 @@ static struct i3c_device connected_devices[] =
     },
 #endif
 };
+
+#if ENABLE_I3C_IBI_SAMPLE
+static void i3c_ibi_callback(uint8_t ibi_id_cb, uint8_t ibi_status_cb,
+        const uint8_t *payload, uint8_t payload_len, void *param)
+{
+    (void)param;
+    uint8_t copy_len = (payload_len > IBI_PAYLOAD_MAX) ?
+            IBI_PAYLOAD_MAX : payload_len;
+
+    for (uint8_t i = 0; i < copy_len; i++)
+    {
+        ibi_payload[i] = payload[i];
+    }
+    ibi_payload_len = copy_len;
+    ibi_status = ibi_status_cb;
+    ibi_id = ibi_id_cb;
+    ibi_pending = true;
+    (void)osal_semaphore_post(ibi_event_sem);
+}
+#endif
 
 /**
  * @brief Decode and print a temperature register value.
@@ -333,9 +372,6 @@ void i3c_temp_task(void)
             ERROR("Config write failed");
         }
 
-        sensor_set_limit(REG_THIGH, "THIGH", THIGH_MSB, THIGH_LSB);
-        sensor_set_limit(REG_TLOW, "TLOW ", TLOW_MSB, TLOW_LSB);
-
         PRINT("Reading temperature for %d iterations ...", NUM_READINGS);
         for (i = 0; i < NUM_READINGS; i++)
         {
@@ -348,6 +384,69 @@ void i3c_temp_task(void)
             print_temp("Temperature", buf);
             osal_task_delay(READ_DELAY_MS);
         }
+#if ENABLE_I3C_IBI_SAMPLE && SENSOR_MODE_I3C_NATIVE
+
+        sensor_set_limit(REG_THIGH, "THIGH", THIGH_MSB, THIGH_LSB);
+        sensor_set_limit(REG_TLOW, "TLOW ", TLOW_MSB, TLOW_LSB);
+
+        buf[0] = CFG_IBI_INTERRUPT;   /* TM=1 interrupt mode */
+        if (sensor_write_reg(REG_CONFIG, buf, 1) != 0)
+        {
+            ERROR("Config (interrupt mode) write failed");
+        }
+
+        ibi_event_sem = osal_semaphore_create(&ibi_event_sem_mem);
+        if (ibi_event_sem == NULL)
+        {
+            ERROR("Failed to create IBI semaphore");
+        }
+        else
+        {
+            struct i3c_ibi_config ibi_cfg =
+            {
+                .dev = &connected_devices[0],
+                .enable = true
+            };
+
+            i3c_set_ibi_callback(hi3c, i3c_ibi_callback, NULL);
+            if (i3c_ioctl(hi3c, I3C_IOCTL_CONFIG_IBI, &ibi_cfg) != 0)
+            {
+                ERROR("Failed to enable IBI");
+            }
+            else
+            {
+                PRINT("Waiting for %u IBI alert event(s) ...", NUM_IBI_EVENTS);
+                for (i = 0; i < NUM_IBI_EVENTS; i++)
+                {
+                    if (osal_semaphore_wait(ibi_event_sem,
+                            IBI_WAIT_MS) == false)
+                    {
+                        ERROR("Timed out waiting for IBI");
+                        break;
+                    }
+                    if (!ibi_pending)
+                    {
+                        continue;
+                    }
+                    ibi_pending = false;
+
+                    PRINT("IBI: id=0x%02X status=0x%02X len=%u",
+                            ibi_id, ibi_status, ibi_payload_len);
+
+                    if (sensor_read_reg(REG_TEMP, buf, 2) == 0)
+                    {
+                        print_temp("Temperature (IBI)", buf);
+                    }
+                }
+            }
+
+            ibi_cfg.enable = false;
+            (void)i3c_ioctl(hi3c, I3C_IOCTL_CONFIG_IBI, &ibi_cfg);
+            i3c_set_ibi_callback(hi3c, NULL, NULL);
+            (void)osal_semaphore_delete(ibi_event_sem);
+            ibi_event_sem = NULL;
+        }
+#endif
     }
     PRINT("Sensor test completed.");
 

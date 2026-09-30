@@ -12,13 +12,24 @@
 #include "socfpga_uart_ll.h"
 #include "socfpga_uart_reg.h"
 #include "socfpga_interrupt.h"
+#include "socfpga_dma.h"
+#include "socfpga_cache.h"
 #include "osal.h"
+#include "osal_log.h"
 
 #define GET_INT_ID(instance)    ((instance == 1U) ? (UART1IRQ) : (UART0IRQ))
 
 #ifndef configUART_SYNC_TIMEOUT_MS
 #define configUART_SYNC_TIMEOUT_MS  OSAL_TIMEOUT_WAIT_FOREVER
 #endif
+
+/* Context used to share a single DMA callback for TX and RX. */
+typedef struct
+{
+    uart_handle_t huart;
+    bool is_tx;
+} uart_dma_cb_ctx_t;
+
 struct uart_descriptor
 {
     bool is_open;
@@ -42,9 +53,35 @@ struct uart_descriptor
     osal_mutex_t mutex;
     osal_semaphore_t rd_sem;
     osal_semaphore_t wr_sem;
+    bool dma_enabled;
+    dma_handle_t h_dma_tx;
+    dma_handle_t h_dma_rx;
+    uart_dma_cb_ctx_t dma_cb_tx_ctx;
+    uart_dma_cb_ctx_t dma_cb_rx_ctx;
 };
 
 static struct uart_descriptor uart_descriptors[UART_MAX_INSTANCE];
+
+static dma_xfer_cfg_t uart_tx_dma_xfer[UART_MAX_INSTANCE];
+static dma_xfer_cfg_t uart_rx_dma_xfer[UART_MAX_INSTANCE];
+
+/*
+ * APB bus limitation: all DMA writes to peripheral registers must be 32-bit
+ * wide. Each TX byte is expanded into a uint32_t (data in LSB, upper bytes
+ * zero) so the DMA generates 32-bit AXI transactions to UART_THR.
+ * In the RX direction the AXI bridge discards the upper bits automatically,
+ * so 1-byte-wide DMA reads from UART_RBR work without any staging.
+ */
+#define UART_DMA_TX_MAX_SIZE    2048U
+static uint32_t uart_dma_tx_staging[UART_MAX_INSTANCE][UART_DMA_TX_MAX_SIZE]
+        __attribute__((aligned(64)));
+
+static void uart_dma_callback(void *p_usr_cntxt);
+static void uart_dma_close_channels(uart_handle_t huart);
+static int32_t uart_dma_init(uart_handle_t huart, uart_dma_config_t *cfg);
+static int32_t uart_dma_deinit(uart_handle_t huart);
+static int32_t uart_dma_write(uart_handle_t huart, uint8_t *buf, uint32_t nbytes);
+static int32_t uart_dma_read(uart_handle_t huart, uint8_t *buf, uint32_t nbytes);
 
 void uart_isr(void *param);
 
@@ -121,7 +158,7 @@ int32_t uart_ioctl(uart_handle_t const huart, uart_ioctl_t cmd, void *const buf)
     {
         return -EINVAL;
     }
-    if (buf == NULL)
+    if ((buf == NULL) && (cmd != UART_DISABLE_DMA))
     {
         return -EINVAL;
     }
@@ -177,6 +214,37 @@ int32_t uart_ioctl(uart_handle_t const huart, uart_ioctl_t cmd, void *const buf)
             {
                 *(int32_t *)buf = -EBUSY;
             }
+            break;
+
+        case UART_ENABLE_DMA:
+            if (huart->tx_is_busy || huart->rx_is_busy)
+            {
+                res = -EBUSY;
+                break;
+            }
+            if (huart->dma_enabled == true)
+            {
+                res = -EBUSY;
+                break;
+            }
+            if (uart_dma_init(huart, (uart_dma_config_t *)buf) != 0)
+            {
+                res = -EIO;
+            }
+            break;
+
+        case UART_DISABLE_DMA:
+            if (huart->tx_is_busy || huart->rx_is_busy)
+            {
+                res = -EBUSY;
+                break;
+            }
+            if (huart->dma_enabled == false)
+            {
+                res = -EINVAL;
+                break;
+            }
+            res = uart_dma_deinit(huart);
             break;
 
         default:
@@ -317,6 +385,17 @@ int32_t uart_write_async(uart_handle_t const huart, uint8_t *const buf,
     huart->tx_buf = buf;
     huart->tx_size = nbytes;
 
+    if (huart->dma_enabled == true)
+    {
+        if (uart_dma_write(huart, buf, nbytes) != 0)
+        {
+            huart->tx_is_busy = false;
+            huart->tx_is_async = false;
+            return -EIO;
+        }
+        return 0;
+    }
+
     uart_write(huart, buf, nbytes);
 
     return 0;
@@ -361,6 +440,23 @@ int32_t uart_write_sync(uart_handle_t const huart, uint8_t *const buf,
 
     huart->tx_buf = buf;
     huart->tx_size = nbytes;
+
+    if (huart->dma_enabled == true)
+    {
+        if (uart_dma_write(huart, buf, nbytes) != 0)
+        {
+            huart->tx_is_busy = false;
+            huart->tx_is_async = false;
+            return -EIO;
+        }
+        tx_sem_return =
+                osal_semaphore_wait(huart->wr_sem, configUART_SYNC_TIMEOUT_MS);
+        if (tx_sem_return == true)
+        {
+            huart->tx_is_busy = false;
+        }
+        return 0;
+    }
 
     uart_write(huart, buf, nbytes);
 
@@ -440,6 +536,17 @@ int32_t uart_read_async(uart_handle_t const huart, uint8_t *const buf,
     huart->rx_buf = buf;
     huart->rx_size = nbytes;
 
+    if (huart->dma_enabled == true)
+    {
+        if (uart_dma_read(huart, buf, nbytes) != 0)
+        {
+            huart->rx_is_busy = false;
+            huart->rx_is_async = false;
+            return -EIO;
+        }
+        return 0;
+    }
+
     if (uart_read(huart, buf, nbytes) != 0)
     {
         return -EIO;
@@ -487,6 +594,20 @@ int32_t uart_read_sync(uart_handle_t const huart, uint8_t *const buf,
     huart->rx_buf = buf;
     huart->rx_size = nbytes;
 
+    if (huart->dma_enabled == true)
+    {
+        if (uart_dma_read(huart, buf, nbytes) != 0)
+        {
+            huart->rx_is_busy = false;
+            huart->rx_is_async = false;
+            return -EIO;
+        }
+        rx_sem_return =
+                osal_semaphore_wait(huart->rd_sem, configUART_SYNC_TIMEOUT_MS);
+        huart->rx_is_busy = false;
+        return 0;
+    }
+
     if (uart_read(huart, buf, nbytes) != 0)
     {
         return -EIO;
@@ -532,6 +653,11 @@ int32_t uart_close(uart_handle_t const huart)
     if (osal_semaphore_delete(huart->wr_sem) == false)
     {
         return -EFAULT;
+    }
+
+    if (huart->dma_enabled == true)
+    {
+        (void)uart_dma_deinit(huart);
     }
 
     uart_deinit(huart->instance);
@@ -631,4 +757,229 @@ void uart_isr(void *param)
             /* do nothing */
             break;
     }
+}
+
+/* -------------------------------------------------------------------------
+ * DMA helper functions
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @brief DMA completion callback shared by TX and RX channels.
+ *        TX and RX are independent for UART; each fires its own completion.
+ */
+static void uart_dma_callback(void *p_usr_cntxt)
+{
+    uart_dma_cb_ctx_t *ctx = (uart_dma_cb_ctx_t *)p_usr_cntxt;
+    uart_handle_t huart;
+
+    if ((ctx == NULL) || (ctx->huart == NULL))
+    {
+        return;
+    }
+
+    huart = ctx->huart;
+
+    if (ctx->is_tx == true)
+    {
+        huart->tx_bytes_left = 0U;
+
+        if (huart->tx_is_async == true)
+        {
+            huart->tx_is_async = false;
+            huart->tx_is_busy = false;
+            if (huart->callback_fn != NULL)
+            {
+                huart->callback_fn(UART_WR_DONE, huart->cb_user_context);
+            }
+        }
+        else
+        {
+            (void)osal_semaphore_post(huart->wr_sem);
+        }
+    }
+    else
+    {
+        huart->rx_bytes_left = 0U;
+
+        if (huart->rx_is_async == true)
+        {
+            huart->rx_is_async = false;
+            huart->rx_is_busy = false;
+            if (huart->callback_fn != NULL)
+            {
+                huart->callback_fn(UART_RD_DONE, huart->cb_user_context);
+            }
+        }
+        else
+        {
+            (void)osal_semaphore_post(huart->rd_sem);
+        }
+    }
+}
+
+/**
+ * @brief Close and nullify both UART DMA channel handles.
+ */
+static void uart_dma_close_channels(uart_handle_t huart)
+{
+    if (huart->h_dma_tx != NULL)
+    {
+        (void)dma_close(huart->h_dma_tx);
+        huart->h_dma_tx = NULL;
+    }
+    if (huart->h_dma_rx != NULL)
+    {
+        (void)dma_close(huart->h_dma_rx);
+        huart->h_dma_rx = NULL;
+    }
+}
+
+/**
+ * @brief Open and configure DMA channels for UART TX and RX.
+ */
+static int32_t uart_dma_init(uart_handle_t huart, uart_dma_config_t *cfg)
+{
+    dma_config_t tx_cfg = { 0 };
+    dma_config_t rx_cfg = { 0 };
+    dma_peri_id_t tx_peri_id;
+    dma_peri_id_t rx_peri_id;
+
+    tx_peri_id = (huart->instance == 1U) ? DMA_ID_UART1_TX : DMA_ID_UART0_TX;
+    rx_peri_id = (huart->instance == 1U) ? DMA_ID_UART1_RX : DMA_ID_UART0_RX;
+
+    huart->h_dma_tx = dma_open(cfg->tx_instance, cfg->tx_channel);
+    huart->h_dma_rx = dma_open(cfg->rx_instance, cfg->rx_channel);
+    if ((huart->h_dma_tx == NULL) || (huart->h_dma_rx == NULL))
+    {
+        uart_dma_close_channels(huart);
+        return -EIO;
+    }
+
+    tx_cfg.instance  = cfg->tx_instance;
+    tx_cfg.ch_dir    = DMA_MEM_TO_PERI_DMAC;
+    tx_cfg.ch_prio   = cfg->tx_prio;
+    tx_cfg.peri_id   = tx_peri_id;
+    tx_cfg.callback  = uart_dma_callback;
+    huart->dma_cb_tx_ctx.huart = huart;
+    huart->dma_cb_tx_ctx.is_tx = true;
+    tx_cfg.usr_cntxt = &huart->dma_cb_tx_ctx;
+
+    rx_cfg.instance  = cfg->rx_instance;
+    rx_cfg.ch_dir    = DMA_PERI_TO_MEM_DMAC;
+    rx_cfg.ch_prio   = cfg->rx_prio;
+    rx_cfg.peri_id   = rx_peri_id;
+    rx_cfg.callback  = uart_dma_callback;
+    huart->dma_cb_rx_ctx.huart = huart;
+    huart->dma_cb_rx_ctx.is_tx = false;
+    rx_cfg.usr_cntxt = &huart->dma_cb_rx_ctx;
+
+    if (dma_config(huart->h_dma_tx, &tx_cfg) != 0)
+    {
+        uart_dma_close_channels(huart);
+        return -EIO;
+    }
+
+    if (dma_config(huart->h_dma_rx, &rx_cfg) != 0)
+    {
+        uart_dma_close_channels(huart);
+        return -EIO;
+    }
+
+    uart_enable_dma_mode(huart->base_address);
+    huart->dma_enabled = true;
+    return 0;
+}
+
+/**
+ * @brief Disable DMA mode and release both DMA channels.
+ */
+static int32_t uart_dma_deinit(uart_handle_t huart)
+{
+    uart_disable_dma_mode(huart->base_address);
+    uart_dma_close_channels(huart);
+    huart->dma_enabled = false;
+    return 0;
+}
+
+/**
+ * @brief Start a DMA TX transfer: memory -> UART THR.
+ *
+ * The UART is on the APB bus which requires 32-bit transactions. Each source
+ * byte is expanded into a uint32_t in the staging buffer so the DMA issues
+ * 32-bit writes to UART_THR (matching the behaviour of uart_tx_polling).
+ */
+static int32_t uart_dma_write(uart_handle_t huart, uint8_t *buf,
+        uint32_t nbytes)
+{
+    dma_xfer_cfg_t *xfer = &uart_tx_dma_xfer[huart->instance];
+    uint32_t *staging = uart_dma_tx_staging[huart->instance];
+    uint32_t i;
+
+    if (nbytes > UART_DMA_TX_MAX_SIZE)
+    {
+        return -EINVAL;
+    }
+
+    /* Expand each byte into a uint32_t (APB requires 32-bit writes). */
+    for (i = 0U; i < nbytes; i++)
+    {
+        staging[i] = (uint32_t)buf[i];
+    }
+
+    cache_force_write_back(staging, nbytes * sizeof(uint32_t));
+
+    xfer->src           = (uint64_t)(uintptr_t)staging;
+    xfer->dst           = (uint64_t)(uintptr_t)(huart->base_address + UART_THR);
+    xfer->blk_size      = nbytes * (uint32_t)sizeof(uint32_t);
+    xfer->src_burst_len = DMA_BURST_LEN_1;
+    xfer->dst_burst_len = DMA_BURST_LEN_1;
+    xfer->next_xfer_cfg = NULL;
+
+    huart->tx_bytes_left = nbytes;
+
+    if (dma_setup_transfer(huart->h_dma_tx, xfer, 1U,
+            DMA_XFER_WIDTH4, DMA_XFER_WIDTH4) != 0)
+    {
+        return -EIO;
+    }
+
+    if (dma_start_transfer(huart->h_dma_tx) != 0)
+    {
+        return -EIO;
+    }
+
+    return 0;
+}
+
+/**
+ * @brief Start a DMA RX transfer: UART RBR -> memory.
+ */
+static int32_t uart_dma_read(uart_handle_t huart, uint8_t *buf,
+        uint32_t nbytes)
+{
+    dma_xfer_cfg_t *xfer = &uart_rx_dma_xfer[huart->instance];
+
+    cache_force_invalidate(buf, nbytes);
+
+    xfer->src           = (uint64_t)(uintptr_t)(huart->base_address + UART_RBR);
+    xfer->dst           = (uint64_t)(uintptr_t)buf;
+    xfer->blk_size      = nbytes;
+    xfer->src_burst_len = DMA_BURST_LEN_1;
+    xfer->dst_burst_len = DMA_BURST_LEN_1;
+    xfer->next_xfer_cfg = NULL;
+
+    huart->rx_bytes_left = nbytes;
+
+    if (dma_setup_transfer(huart->h_dma_rx, xfer, 1U,
+            DMA_XFER_WIDTH1, DMA_XFER_WIDTH1) != 0)
+    {
+        return -EIO;
+    }
+
+    if (dma_start_transfer(huart->h_dma_rx) != 0)
+    {
+        return -EIO;
+    }
+
+    return 0;
 }

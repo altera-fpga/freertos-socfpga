@@ -7,11 +7,20 @@
  */
 
 #include <string.h>
+#include <FreeRTOSConfig.h>
 #include "osal_log.h"
 #include "osal.h"
 #include "arm_gic_registers.h"
 #include "socfpga_interrupt.h"
 #include "arm_gic.h"
+
+#ifndef GIC_MAX_REDISTRIBUTORS
+    #ifdef configNUMBER_OF_CORES
+        #define GIC_MAX_REDISTRIBUTORS    (configNUMBER_OF_CORES)
+    #else
+        #define GIC_MAX_REDISTRIBUTORS    (1U)
+    #endif
+#endif
 
 #define INTERRUPT_DCTRL_ENG0      (1U << 0U)
 #define INTERRUPT_DCTRL_ENG1NS    (1U << 1U)
@@ -45,13 +54,14 @@ int32_t gic_enable_gic(void)
         return INTERRUPT_RETURN_ERROR;
     }
 
-    while ((gic_rdist[index].lpis.GICR_TYPER[0] & (1U << 4U)) == 0U)      /* Keep incrementing until GICR_TYPER.Last reports no more RDs in block */
-
+    for (index = 0U; index < (uint32_t)GIC_MAX_REDISTRIBUTORS; index++)
     {
-        index++;
+        gic_max_rd = index;
+        if ((gic_rdist[index].lpis.GICR_TYPER[0] & (1U << 4U)) != 0U)
+        {
+            break;
+        }
     }
-
-    gic_max_rd = index;
 
     /* First set the ARE bits */
     gic_dist->GICD_CTLR = INTERRUPT_DCTRL_ARE_S | INTERRUPT_DCTRL_ARE_NS |
@@ -89,6 +99,11 @@ int32_t gic_get_redist_id(uint32_t affinity)
         index++;
     } while ((uint32_t)index <= gic_max_rd);
 
+    if (gic_max_rd == 0U)
+    {
+        return 0;
+    }
+
     return INTERRUPT_RETURN_ERROR; /* return -1 to signal not RD found */
 }
 
@@ -99,7 +114,7 @@ int32_t gic_wakeup_redist(uint32_t rd)
 {
     uint32_t tmp;
 
-    if (gic_rdist == NULL)
+    if ((gic_rdist == NULL) || (rd > gic_max_rd))
     {
         return INTERRUPT_RETURN_ERROR;
     }

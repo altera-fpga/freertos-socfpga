@@ -8,6 +8,7 @@
 	path = tools/ATF
 	url = https://github.com/altera-fpga/arm-trusted-firmware.git
 	branch = socfpga_v2.14.0
+	update = none
 [submodule "fcs/libfcs"]
 	path = fcs/libfcs
 	url = https://github.com/altera-innersource/libraries.fpga.libfcs-dev.git

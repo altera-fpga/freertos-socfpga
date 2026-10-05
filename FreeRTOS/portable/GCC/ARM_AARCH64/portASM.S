@@ -566,7 +566,8 @@ EnableFPU:
     STR X0, [SP]
 
     MRS     X0, CPACR_EL1
-    ORR     X0, X0, #(0XF << 20)
+    ORR     X0, X0, #(0x3 << 20)
+    ORR     X0, X0, #(0x3 << 16)
     MSR     CPACR_EL1, X0
     ISB
 

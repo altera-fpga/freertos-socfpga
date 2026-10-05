@@ -5,4 +5,6 @@ target_sources(socfpga_drivers PRIVATE
     socfpga_interrupt.h
     )
 
+target_compile_definitions(socfpga_drivers PUBLIC GICV4)
+
 target_include_directories(socfpga_drivers PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -13,8 +13,8 @@ _STACK_MAX = _STACK_EL012 * _NUM_CORE;
 
 MEMORY
 {
-   SRAM_RO (rx): ORIGIN = 0x82000000, LENGTH = 0x100000
-   SRAM    (rw): ORIGIN = 0x82100000, LENGTH = 0x7DF00000
+   SRAM_RO (rx): ORIGIN = 0x80080000, LENGTH = 0x100000
+   SRAM    (rw): ORIGIN = 0x80180000, LENGTH = 0x7DF00000
 }
 
 /* Specify the default entry point to the program */

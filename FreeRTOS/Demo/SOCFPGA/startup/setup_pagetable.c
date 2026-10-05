@@ -203,7 +203,8 @@ uint64_t ttbr0_el1 = ( uint64_t ) l0_pagetable;
 
     READ_SYS_REG( CPACR_EL1, cpacr_el1 );
     cpacr_el1 |= ( uint64_t ) ( 3UL << 20UL ); /* Set FPEN bits */
-    cpacr_el1 |= ( uint64_t ) ( 3UL << 26UL ); /* set SMEN bits */
+    cpacr_el1 |= ( uint64_t ) ( 3UL << 16UL ); /* Set ZEN bits */
+    cpacr_el1 |= ( uint64_t ) ( 3UL << 24UL ); /* set SMEN bits */
     WRITE_SYS_REG( CPACR_EL1, cpacr_el1 );
 
     asm volatile ( "ISB" );

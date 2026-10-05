@@ -11,7 +11,7 @@
 #define __SOCFPGA_SYS_MNGR_REG_H__
 
 
-#define SYS_MNGR_BASE_ADDR    0x10D12000
+#define SYS_MNGR_BASE_ADDR    0x0A968000
 
 
 /* Silicon ID1 Register */

@@ -38,7 +38,7 @@ if(CORE STREQUAL "A76")
     set(DEFAULT_C_FLAGS_PROCESSOR_TUNE -march=armv8-a+crc -mtune=cortex-a76 CACHE STRING "processor tuning build flags" FORCE)
     add_compile_definitions(configBOOT_CORE=2)
 else()
-    set(DEFAULT_C_FLAGS_PROCESSOR_TUNE -march=armv8-a+crc -mtune=cortex-a55 CACHE STRING "processor tuning build flags" FORCE)
+    set(DEFAULT_C_FLAGS_PROCESSOR_TUNE -march=armv9-a+nosve -mcpu=cortex-a520+nosve CACHE STRING "processor tuning build flags" FORCE)
     add_compile_definitions(configBOOT_CORE=0)
 endif()
 

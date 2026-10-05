@@ -11,10 +11,13 @@
 
 #define UART_POLL_TIMEOUT_COUNT    100000U
 
+#ifndef configUART_DEFAULT_INPUT_CLK_HZ
+#define configUART_DEFAULT_INPUT_CLK_HZ    125000000U
+#endif
+
 #include "socfpga_uart_ll.h"
 #include "socfpga_defines.h"
 #include "socfpga_uart_reg.h"
-#include "socfpga_clk_mngr.h"
 #include "socfpga_rst_mngr.h"
 
 /**
@@ -22,10 +25,7 @@
  */
 static void uart_enable_clock(uint32_t instance)
 {
-    uint32_t val;
-    val = RD_REG32(CLK_PERPLL);
-    val |= (1U << (CLK_EN_SHIFT + instance));
-    WR_REG32(CLK_PERPLL_EN, val);
+    (void)instance;
 }
 
 /**
@@ -33,10 +33,7 @@ static void uart_enable_clock(uint32_t instance)
  */
 static void uart_disable_clock(uint32_t instance)
 {
-    uint32_t val;
-    val = RD_REG32(CLK_PERPLL);
-    val &= ~(1U << (CLK_EN_SHIFT + instance));
-    WR_REG32(CLK_PERPLL_EN, val);
+    (void)instance;
 }
 
 /**
@@ -150,10 +147,7 @@ uint32_t uart_set_baud(uint32_t base_address, uint32_t baud)
     uint32_t val;
     uint32_t lcr_data;
 
-    if (clk_mngr_get_clk(CLOCK_UART, &peri_clk) != 0)
-    {
-        return 0U;
-    }
+    peri_clk = configUART_DEFAULT_INPUT_CLK_HZ;
 
     if (baud == 0U)
     {
@@ -286,20 +280,14 @@ uint32_t uart_get_baud(uint32_t base_address)
     lcr_var |= div_msb << 8U;
     lcr_var |= div_lsb;
 
-    if (clk_mngr_get_clk(CLOCK_UART, &peri_clk) != 0)
+    peri_clk = configUART_DEFAULT_INPUT_CLK_HZ;
+    if (lcr_var != 0U)
     {
-        baud = 0U;
+        baud = peri_clk / ((lcr_var << 4U) - 8U);
     }
     else
     {
-        if (lcr_var != 0U)
-        {
-            baud = peri_clk / ((lcr_var << 4U) - 8U);
-        }
-        else
-        {
-            baud = 0U;
-        }
+        baud = 0U;
     }
     return baud;
 }

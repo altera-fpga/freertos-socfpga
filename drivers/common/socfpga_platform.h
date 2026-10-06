@@ -23,7 +23,7 @@ typedef enum
  *
  * Policy:
  * - AGILEX3 builds always report PLAT_AGILEX3.
- * - Non-AGILEX3 builds report Agilex5 revision based on SYS_MNGR scratch.
+ * - Non-AGILEX3 builds report PLAT_AGILEX5_REVB.
  */
 socfpga_variant_t socfpga_platform_get_variant(void);
 

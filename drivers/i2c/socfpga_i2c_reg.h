@@ -10,8 +10,8 @@
 #define __SOCFPGA_I2C_REG_H__
 
 /* Get base addr */
-#define GET_I2C_BASE_ADDR(instance)       ((uint32_t)(0x10C02800U + \
-    ((instance) * 0x100U)))
+#define GET_I2C_BASE_ADDR(instance)       ((uint32_t)(0x0904B000U + \
+    ((instance) * 0x1000U)))
 
 /* I2C Control Register */
 #define I2C_CON                                           0x0000U

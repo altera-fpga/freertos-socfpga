@@ -355,6 +355,8 @@ void iossm_set_callback(iossm_context_t *xhandle, iossm_cb_handler_t
  * The interrupt handler decodes the error queue and calls this handler once
  * per uncorrectable error, before the general callback set by
  * @ref iossm_set_callback. When no handler is set the error is only logged.
+ * @ref iossm_process_ecc_errors counts and logs the same errors but does not
+ * call this handler, because that API runs in task context.
  *
  * @param[in] xhandle     iossm handle returned by open API.
  * @param[in] dbe_handler Handler function pointer, NULL to remove it.
@@ -381,8 +383,10 @@ int32_t iossm_clear_ecc_buffer(iossm_context_t *xhandle);
 /**
  * @brief Walk the ECC error queue and report any new entries.
  *
- * Uses the same logic as the IO96B interrupt handler. Call from task
- * context to drain new entries from the hardware error queue.
+ * Call from task context to count and log new hardware error-queue
+ * entries. Claiming is serialized with the interrupt handler. This
+ * function does not call the interrupt callback or the uncorrectable-error
+ * handler; those run only from the ISR.
  *
  * @param[in] xhandle iossm handle returned by open API.
  *

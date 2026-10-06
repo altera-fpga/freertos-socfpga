@@ -32,6 +32,31 @@ static const socfpga_hpu_interrupt_t iossm_dbe_irq[IOSSM_NUM_INSTANCE] =
 
 void iossm_irq_handler(void *pparam);
 
+static void iossm_lock_error_queue(bool from_isr, UBaseType_t *saved_state)
+{
+    if (from_isr == true)
+    {
+        *saved_state = taskENTER_CRITICAL_FROM_ISR();
+    }
+    else
+    {
+        taskENTER_CRITICAL();
+        *saved_state = 0U;
+    }
+}
+
+static void iossm_unlock_error_queue(bool from_isr, UBaseType_t saved_state)
+{
+    if (from_isr == true)
+    {
+        taskEXIT_CRITICAL_FROM_ISR(saved_state);
+    }
+    else
+    {
+        taskEXIT_CRITICAL();
+    }
+}
+
 iossm_context_t *iossm_open(uint32_t instance)
 {
     iossm_response_data_t resp_data;
@@ -108,6 +133,8 @@ iossm_context_t *iossm_open(uint32_t instance)
     if (iossm_enable_ecc_interrupts(iossm_handle) != 0)
     {
         ERROR("Failed to enable ECC interrupt notifications");
+        (void)interrupt_spi_disable(iossm_dbe_irq[instance]);
+        iossm_handle->iossm_instance_is_open = false;
         return NULL;
     }
 
@@ -203,6 +230,7 @@ int32_t iossm_clear_ecc_buffer(iossm_context_t *xhandle)
     iossm_response_data_t resp_data;
     iossm_type_t iossm_desc;
     uint32_t status;
+    UBaseType_t saved_state;
 
     if (xhandle == NULL)
     {
@@ -228,7 +256,9 @@ int32_t iossm_clear_ecc_buffer(iossm_context_t *xhandle)
     }
 
     /* The queue restarts at the first entry once it has been emptied */
+    iossm_lock_error_queue(false, &saved_state);
     xhandle->iossm_reported_errs = 0U;
+    iossm_unlock_error_queue(false, saved_state);
 
     status = ((resp_data.status >> 16U) & 0x7U);
     return status;
@@ -449,13 +479,17 @@ static bool iossm_err_type_is_dbe(uint32_t err_type)
     return is_dbe;
 }
 
-static void iossm_decode_error_queue(iossm_context_t *iossm_handle,
-        bool invoke_callback)
+/*
+ * Claim one new queue entry. Hardware keeps an entry's offset until the
+ * queue is cleared, so the cursor resumes past entries already claimed.
+ * Caller holds the error-queue lock.
+ */
+static bool iossm_claim_next_error(iossm_context_t *iossm_handle,
+        uint32_t *err_type, uint32_t *err_offset, bool *is_dbe,
+        bool *queue_overflow)
 {
     uint32_t ecc_error_status;
     uint32_t err_count;
-    uint32_t err_type;
-    uint32_t err_offset;
     uint32_t index;
 
     ecc_error_status = iossm_read_register(iossm_handle->iossm_base_addr,
@@ -463,8 +497,7 @@ static void iossm_decode_error_queue(iossm_context_t *iossm_handle,
 
     if ((ecc_error_status & IOSSM_ECC_OVERFLOW_MASK) != 0U)
     {
-        /* Entries were dropped, so the queue no longer lists every error */
-        ERROR("ECC error queue overflowed");
+        *queue_overflow = true;
     }
 
     err_count = ecc_error_status & IOSSM_ECC_COUNT_MASK;
@@ -475,41 +508,102 @@ static void iossm_decode_error_queue(iossm_context_t *iossm_handle,
         iossm_handle->iossm_reported_errs = 0U;
     }
 
-    /*
-     * An entry keeps its offset until the queue is cleared, so reporting
-     * resumes past the entries already handled by an earlier interrupt.
-     */
-    for (index = iossm_handle->iossm_reported_errs; index < err_count; index++)
+    if (iossm_handle->iossm_reported_errs >= err_count)
     {
-        err_type = IOSSM_ECC_ERR_TYP_FIELD(iossm_read_register(
-                iossm_handle->iossm_base_addr, IOSSM_ECC_GET_ERR_TYPE(index)));
-        err_offset = iossm_read_register(iossm_handle->iossm_base_addr,
-                IOSSM_ECC_GET_ERR_OFFSET(index));
+        return false;
+    }
 
-        if (iossm_err_type_is_dbe(err_type) == true)
+    index = iossm_handle->iossm_reported_errs;
+    *err_type = IOSSM_ECC_ERR_TYP_FIELD(iossm_read_register(
+            iossm_handle->iossm_base_addr, IOSSM_ECC_GET_ERR_TYPE(index)));
+    *err_offset = iossm_read_register(iossm_handle->iossm_base_addr,
+            IOSSM_ECC_GET_ERR_OFFSET(index));
+    *is_dbe = iossm_err_type_is_dbe(*err_type);
+
+    if (*is_dbe == true)
+    {
+        iossm_handle->iossm_dbe_count++;
+    }
+    else
+    {
+        iossm_handle->iossm_sbe_count++;
+    }
+
+    iossm_handle->iossm_reported_errs = index + 1U;
+
+    return true;
+}
+
+static void iossm_decode_error_queue(iossm_context_t *iossm_handle,
+        bool from_isr)
+{
+    bool queue_overflow;
+    bool overflow_logged;
+    bool claimed;
+    bool is_dbe;
+    uint32_t err_type;
+    uint32_t err_offset;
+    iossm_dbe_handler_t dbe_handler;
+    iossm_cb_handler_t cb_handler;
+    UBaseType_t saved_state;
+
+    overflow_logged = false;
+    is_dbe = false;
+    err_type = 0U;
+    err_offset = 0U;
+
+    for (;;)
+    {
+        iossm_lock_error_queue(from_isr, &saved_state);
+        queue_overflow = false;
+        claimed = iossm_claim_next_error(iossm_handle, &err_type, &err_offset,
+                &is_dbe, &queue_overflow);
+        dbe_handler = iossm_handle->iossm_dbe_fun;
+        iossm_unlock_error_queue(from_isr, saved_state);
+
+        if ((queue_overflow == true) && (overflow_logged == false))
         {
-            iossm_handle->iossm_dbe_count++;
+            /* Entries were dropped, so the queue no longer lists every error */
+            ERROR("ECC error queue overflowed");
+            overflow_logged = true;
+        }
+
+        if (claimed == false)
+        {
+            break;
+        }
+
+        if (is_dbe == true)
+        {
             ERROR("Double bit error detected: type %x offset %x", err_type,
                     err_offset);
 
-            if (iossm_handle->iossm_dbe_fun != NULL)
+            /*
+             * The DBE handler contract is interrupt context. Task-context
+             * drains count and log the error without calling it.
+             */
+            if ((from_isr == true) && (dbe_handler != NULL))
             {
-                iossm_handle->iossm_dbe_fun(err_type, err_offset);
+                dbe_handler(err_type, err_offset);
             }
         }
         else
         {
-            iossm_handle->iossm_sbe_count++;
             ERROR("Single bit error detected: type %x offset %x", err_type,
                     err_offset);
         }
     }
 
-    iossm_handle->iossm_reported_errs = err_count;
-
-    if ((invoke_callback == true) && (iossm_handle->iossm_cb_fun != NULL))
+    if (from_isr == true)
     {
-        iossm_handle->iossm_cb_fun();
+        iossm_lock_error_queue(true, &saved_state);
+        cb_handler = iossm_handle->iossm_cb_fun;
+        iossm_unlock_error_queue(true, saved_state);
+
+        if (cb_handler != NULL)
+        {
+            cb_handler();
+        }
     }
 }
 
@@ -527,7 +621,7 @@ int32_t iossm_process_ecc_errors(iossm_context_t *xhandle)
         return -EIO;
     }
 
-    iossm_decode_error_queue(xhandle, true);
+    iossm_decode_error_queue(xhandle, false);
 
     return 0;
 }
@@ -575,12 +669,20 @@ int32_t iossm_get_dbe_error_count(const iossm_context_t *xhandle)
 
 void iossm_set_callback(iossm_context_t *xhandle, iossm_cb_handler_t call_back_fun)
 {
+    UBaseType_t saved_state;
+
+    iossm_lock_error_queue(false, &saved_state);
     xhandle->iossm_cb_fun = call_back_fun;
+    iossm_unlock_error_queue(false, saved_state);
 }
 
 void iossm_set_dbe_handler(iossm_context_t *xhandle, iossm_dbe_handler_t dbe_handler)
 {
+    UBaseType_t saved_state;
+
+    iossm_lock_error_queue(false, &saved_state);
     xhandle->iossm_dbe_fun = dbe_handler;
+    iossm_unlock_error_queue(false, saved_state);
 }
 
 int32_t iossm_close(uint32_t instance)

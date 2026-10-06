@@ -214,6 +214,10 @@ iossm_context_t *iossm_open(uint32_t instance);
 /**
  * @brief Close the iossm instance.
  *
+ * Disables the ECC interrupt line and drops the interrupt callback,
+ * uncorrectable-error handler, and any double-bit error still waiting
+ * for that handler.
+ *
  * @param[in] instance Iossm instance to close.
  *
  * @return
@@ -355,8 +359,8 @@ void iossm_set_callback(iossm_context_t *xhandle, iossm_cb_handler_t
  * The interrupt handler decodes the error queue and calls this handler once
  * per uncorrectable error, before the general callback set by
  * @ref iossm_set_callback. When no handler is set the error is only logged.
- * @ref iossm_process_ecc_errors counts and logs the same errors but does not
- * call this handler, because that API runs in task context.
+ * If @ref iossm_process_ecc_errors claims the error first, the handler still
+ * runs once, from the interrupt handler.
  *
  * @param[in] xhandle     iossm handle returned by open API.
  * @param[in] dbe_handler Handler function pointer, NULL to remove it.
@@ -384,9 +388,10 @@ int32_t iossm_clear_ecc_buffer(iossm_context_t *xhandle);
  * @brief Walk the ECC error queue and report any new entries.
  *
  * Call from task context to count and log new hardware error-queue
- * entries. Claiming is serialized with the interrupt handler. This
- * function does not call the interrupt callback or the uncorrectable-error
- * handler; those run only from the ISR.
+ * entries. Claiming is serialized with the interrupt handler. An
+ * uncorrectable error claimed here is delivered by the interrupt handler,
+ * so its handler still runs once in interrupt context. This function does
+ * not call that handler or the general interrupt callback directly.
  *
  * @param[in] xhandle iossm handle returned by open API.
  *

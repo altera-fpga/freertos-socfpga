@@ -179,6 +179,19 @@ socfpga_interrupt_err_t interrupt_enable(socfpga_hpu_interrupt_t id, uint8_t pri
     return error;
 }
 
+socfpga_interrupt_err_t interrupt_spi_set_pending(socfpga_hpu_interrupt_t id)
+{
+    if ((id > SOCFPGA_MAX_SPI) || (id < SOCFPGA_SPI_START))
+    {
+        return ERR_SPI_ID;
+    }
+    if (gic_set_spi_pending((uint32_t)id) != INTERRUPT_RETURN_SUCCESS)
+    {
+        return ERR_SPI_ID;
+    }
+    return ERR_OK;
+}
+
 socfpga_interrupt_err_t interrupt_spi_disable(socfpga_hpu_interrupt_t id) {
 
     uint32_t gic_redis_id = (uint32_t)gic_get_redist_id(

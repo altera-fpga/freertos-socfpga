@@ -638,6 +638,24 @@ int32_t gic_set_int_pending(uint32_t id, uint32_t rd)
     return INTERRUPT_RETURN_SUCCESS;
 }
 
+int32_t gic_set_spi_pending(uint32_t id)
+{
+    uint32_t bank;
+    uint32_t bit;
+
+    /* GICD_ISPENDR[17] covers INTIDs 0..543. SPI pending lives in the distributor. */
+    if ((gic_dist == NULL) || (id < 32U) || (id >= (32U * 17U)))
+    {
+        return INTERRUPT_RETURN_INVALID_SPI;
+    }
+
+    bank = id / 32U;
+    bit = id % 32U;
+    gic_dist->GICD_ISPENDR[bank] = (1U << bit);
+
+    return INTERRUPT_RETURN_SUCCESS;
+}
+
 void gic_enable_interrupts(void)
 {
     __asm__ volatile ("msr DAIFClr, #0xF" ::: "memory");

@@ -416,6 +416,16 @@ socfpga_interrupt_err_t interrupt_spi_enable(socfpga_hpu_interrupt_t id,
 socfpga_interrupt_err_t interrupt_spi_disable(socfpga_hpu_interrupt_t id);
 
 /**
+ * @brief Mark a shared peripheral interrupt pending.
+ *
+ * @param[in] id Block interrupt ID.
+ * @return
+ * - ERR_OK on success
+ * - ERR_SPI_ID if the interrupt ID is invalid
+ */
+socfpga_interrupt_err_t interrupt_spi_set_pending(socfpga_hpu_interrupt_t id);
+
+/**
  * @brief Register an ISR for a specific interrupt ID.
  *
  * @param[in] id Block interrupt ID.

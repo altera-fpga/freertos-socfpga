@@ -18,6 +18,7 @@
 
 #define CFG_USE_DUAL_INSTANCE   0
 #define IOSSM_NUM_INSTANCE    2
+#define IOSSM_DBE_NOTICE_MAX  32U
 
 static void *error_inj_mem_sb = NULL;
 static void *error_inj_mem_db = NULL;
@@ -57,12 +58,83 @@ static void iossm_unlock_error_queue(bool from_isr, UBaseType_t saved_state)
     }
 }
 
+typedef struct
+{
+    uint32_t err_type;
+    uint32_t err_offset;
+} iossm_dbe_notice_t;
+
+/*
+ * Double-bit errors claimed from task context. The interrupt handler
+ * delivers each one, so the handler still runs once in interrupt context.
+ */
+static iossm_dbe_notice_t iossm_dbe_notice[IOSSM_NUM_INSTANCE][IOSSM_DBE_NOTICE_MAX];
+static uint8_t iossm_dbe_notice_head[IOSSM_NUM_INSTANCE];
+static uint8_t iossm_dbe_notice_tail[IOSSM_NUM_INSTANCE];
+static uint8_t iossm_dbe_notice_count[IOSSM_NUM_INSTANCE];
+
+static void iossm_dbe_notice_reset(uint32_t instance)
+{
+    iossm_dbe_notice_head[instance] = 0U;
+    iossm_dbe_notice_tail[instance] = 0U;
+    iossm_dbe_notice_count[instance] = 0U;
+}
+
+static bool iossm_dbe_notice_push(uint32_t instance, uint32_t err_type,
+        uint32_t err_offset)
+{
+    uint8_t head;
+
+    if (iossm_dbe_notice_count[instance] >= IOSSM_DBE_NOTICE_MAX)
+    {
+        return false;
+    }
+
+    head = iossm_dbe_notice_head[instance];
+    iossm_dbe_notice[instance][head].err_type = err_type;
+    iossm_dbe_notice[instance][head].err_offset = err_offset;
+    head++;
+    if (head >= IOSSM_DBE_NOTICE_MAX)
+    {
+        head = 0U;
+    }
+    iossm_dbe_notice_head[instance] = head;
+    iossm_dbe_notice_count[instance]++;
+
+    return true;
+}
+
+static bool iossm_dbe_notice_pop(uint32_t instance, uint32_t *err_type,
+        uint32_t *err_offset)
+{
+    uint8_t tail;
+
+    if (iossm_dbe_notice_count[instance] == 0U)
+    {
+        return false;
+    }
+
+    tail = iossm_dbe_notice_tail[instance];
+    *err_type = iossm_dbe_notice[instance][tail].err_type;
+    *err_offset = iossm_dbe_notice[instance][tail].err_offset;
+    tail++;
+    if (tail >= IOSSM_DBE_NOTICE_MAX)
+    {
+        tail = 0U;
+    }
+    iossm_dbe_notice_tail[instance] = tail;
+    iossm_dbe_notice_count[instance]--;
+
+    return true;
+}
+
 iossm_context_t *iossm_open(uint32_t instance)
 {
     iossm_response_data_t resp_data;
     iossm_type_t iossm_desc;
     socfpga_interrupt_err_t int_ret;
     iossm_context_t *iossm_handle;
+    UBaseType_t saved_state;
 
 
     if (instance >= IOSSM_NUM_INSTANCE)
@@ -86,12 +158,16 @@ iossm_context_t *iossm_open(uint32_t instance)
     {
         return NULL;
     }
-    int_ret = interrupt_spi_enable(iossm_dbe_irq[instance], SPI_INTERRUPT_TYPE_EDGE,
-            SPI_INTERRUPT_MODE_TARGET, GIC_INTERRUPT_PRIORITY_IOSSM);
-    if (int_ret != ERR_OK)
-    {
-        return NULL;
-    }
+
+    /*
+     * Drop handlers left by a previous open before the line can run.
+     * The GIC line stays disabled until the context and ECC mask are ready.
+     */
+    iossm_lock_error_queue(false, &saved_state);
+    iossm_handle->iossm_cb_fun = NULL;
+    iossm_handle->iossm_dbe_fun = NULL;
+    iossm_dbe_notice_reset(instance);
+    iossm_unlock_error_queue(false, saved_state);
     iossm_handle->iossm_instance_is_open = true;
 
     iossm_desc.base_addr = iossm_handle->iossm_base_addr;
@@ -133,6 +209,14 @@ iossm_context_t *iossm_open(uint32_t instance)
     if (iossm_enable_ecc_interrupts(iossm_handle) != 0)
     {
         ERROR("Failed to enable ECC interrupt notifications");
+        iossm_handle->iossm_instance_is_open = false;
+        return NULL;
+    }
+
+    int_ret = interrupt_spi_enable(iossm_dbe_irq[instance], SPI_INTERRUPT_TYPE_EDGE,
+            SPI_INTERRUPT_MODE_TARGET, GIC_INTERRUPT_PRIORITY_IOSSM);
+    if (int_ret != ERR_OK)
+    {
         (void)interrupt_spi_disable(iossm_dbe_irq[instance]);
         iossm_handle->iossm_instance_is_open = false;
         return NULL;
@@ -541,23 +625,83 @@ static void iossm_decode_error_queue(iossm_context_t *iossm_handle,
     bool overflow_logged;
     bool claimed;
     bool is_dbe;
+    bool notice_waiting;
+    bool deferred;
+    bool retry_pending;
+    uint32_t instance;
     uint32_t err_type;
     uint32_t err_offset;
+    uint32_t saved_reported;
+    uint32_t saved_sbe;
+    uint32_t saved_dbe;
     iossm_dbe_handler_t dbe_handler;
     iossm_cb_handler_t cb_handler;
     UBaseType_t saved_state;
 
     overflow_logged = false;
     is_dbe = false;
+    deferred = false;
+    retry_pending = false;
     err_type = 0U;
     err_offset = 0U;
+    instance = (uint32_t)(iossm_handle - iossm_var);
 
     for (;;)
     {
         iossm_lock_error_queue(from_isr, &saved_state);
+
+        notice_waiting = false;
+        if (from_isr == true)
+        {
+            notice_waiting = iossm_dbe_notice_pop(instance, &err_type, &err_offset);
+        }
+
+        if (notice_waiting == true)
+        {
+            dbe_handler = iossm_handle->iossm_dbe_fun;
+            iossm_unlock_error_queue(from_isr, saved_state);
+
+            if (dbe_handler != NULL)
+            {
+                dbe_handler(err_type, err_offset);
+            }
+            continue;
+        }
+
         queue_overflow = false;
+        saved_reported = iossm_handle->iossm_reported_errs;
+        saved_sbe = iossm_handle->iossm_sbe_count;
+        saved_dbe = iossm_handle->iossm_dbe_count;
         claimed = iossm_claim_next_error(iossm_handle, &err_type, &err_offset,
                 &is_dbe, &queue_overflow);
+
+        if ((claimed == true) && (is_dbe == true) && (from_isr == false))
+        {
+            if (iossm_dbe_notice_push(instance, err_type, err_offset) == false)
+            {
+                iossm_handle->iossm_reported_errs = saved_reported;
+                iossm_handle->iossm_sbe_count = saved_sbe;
+                iossm_handle->iossm_dbe_count = saved_dbe;
+                iossm_unlock_error_queue(false, saved_state);
+
+                /*
+                 * The notice queue is full. Wake the interrupt handler so it
+                 * can deliver what is already queued, then claim this entry
+                 * again. A second full queue means the handler has not run yet;
+                 * leave the entry for that handler.
+                 */
+                if (retry_pending == true)
+                {
+                    break;
+                }
+                retry_pending = true;
+                (void)interrupt_spi_set_pending(iossm_dbe_irq[instance]);
+                continue;
+            }
+            deferred = true;
+            retry_pending = false;
+        }
+
         dbe_handler = iossm_handle->iossm_dbe_fun;
         iossm_unlock_error_queue(from_isr, saved_state);
 
@@ -578,10 +722,6 @@ static void iossm_decode_error_queue(iossm_context_t *iossm_handle,
             ERROR("Double bit error detected: type %x offset %x", err_type,
                     err_offset);
 
-            /*
-             * The DBE handler contract is interrupt context. Task-context
-             * drains count and log the error without calling it.
-             */
             if ((from_isr == true) && (dbe_handler != NULL))
             {
                 dbe_handler(err_type, err_offset);
@@ -603,6 +743,17 @@ static void iossm_decode_error_queue(iossm_context_t *iossm_handle,
         if (cb_handler != NULL)
         {
             cb_handler();
+        }
+    }
+    else if (deferred == true)
+    {
+        iossm_lock_error_queue(false, &saved_state);
+        notice_waiting = (iossm_dbe_notice_count[instance] != 0U);
+        iossm_unlock_error_queue(false, saved_state);
+
+        if (notice_waiting == true)
+        {
+            (void)interrupt_spi_set_pending(iossm_dbe_irq[instance]);
         }
     }
 }
@@ -688,6 +839,7 @@ void iossm_set_dbe_handler(iossm_context_t *xhandle, iossm_dbe_handler_t dbe_han
 int32_t iossm_close(uint32_t instance)
 {
     socfpga_interrupt_err_t int_ret;
+    UBaseType_t saved_state;
 
     if (instance >= IOSSM_NUM_INSTANCE)
     {
@@ -705,6 +857,11 @@ int32_t iossm_close(uint32_t instance)
         ERROR("Unable to disable interrupt");
         return -EIO;
     }
+    iossm_lock_error_queue(false, &saved_state);
+    iossm_var[instance].iossm_cb_fun = NULL;
+    iossm_var[instance].iossm_dbe_fun = NULL;
+    iossm_dbe_notice_reset(instance);
     iossm_var[instance].iossm_instance_is_open = false;
+    iossm_unlock_error_queue(false, saved_state);
     return 0;
 }

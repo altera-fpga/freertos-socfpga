@@ -21,8 +21,8 @@
 #define I3C_MAX_XFER       (16U)
 
 #define I3C_CONTROLLER_REGISTER_BASE(inst)    (((inst) == I3C_INSTANCE1) \
-    ? 0x10DA0000   \
-    : 0x10DA1000)
+    ? 0x09050000   \
+    : 0x09051000)
 
 #define GET_I3C_INTERRUPT_ID(instance)    (((instance) == I3C_INSTANCE1) \
     ? I3C0IRQ : I3C1IRQ)
@@ -54,7 +54,7 @@
 #define RX_TX_DATA_PORT_SIZE    (4U)
 
 /*Reset manager peripheral reset register*/
-#define PER1MODRST              (0x10D11028U)
+#define PER1MODRST              (0x09161028U)
 #define PER1MODRST_I3C0_POS     (13U)
 #define PER1MODRST_I3C0_MASK    ((0x1U << PER1MODRST_I3C0_POS))
 

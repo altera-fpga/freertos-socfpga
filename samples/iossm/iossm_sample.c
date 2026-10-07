@@ -24,6 +24,7 @@
  * The Sample application demonstrates the use of the IOSSM driver.
  * It performs the following operations:
  * - Initializes the IOSSM module.
+ * - Reports ECC enable and post-boot calibration state.
  * - Injects single-bit and double-bit ECC errors to simulate fault conditions.
  * - Demonstrates the handling and reporting of ECC error events.
  *
@@ -39,17 +40,44 @@
  * 3. Run the sample binary
  *
  * @section iossm_result Expected Results
- * - Demonstrates the handling and reporting of ECC error events.
+ * - After ATF reports calibration success, the sample prints calibration state
+ *   success and ECC enabled.
+ * - Double-bit injection raises the IO96B interrupt; the driver logs DBE and
+ *   dbe count increases.
+ * - Single-bit injection completes with a correctable mailbox ack; sbe count may
+ *   stay zero because injection does not always add a queue entry on this board.
  */
 
 static iossm_context_t *handle;
 
 void error_handler(void);
+
+static void print_calibration_state(iossm_cal_state_t state)
+{
+    switch (state)
+    {
+    case IOSSM_CAL_STATE_SUCCESS:
+        PRINT("Calibration state: success");
+        break;
+    case IOSSM_CAL_STATE_FAIL:
+        PRINT("Calibration state: fail");
+        break;
+    case IOSSM_CAL_STATE_BUSY:
+        PRINT("Calibration state: busy");
+        break;
+    default:
+        PRINT("Calibration state: unknown");
+        break;
+    }
+}
+
 void iossm_task(void)
 {
     int ret;
     uint32_t resp_state;
     int32_t ecc_status;
+    int32_t ecc_enabled;
+    iossm_cal_state_t cal_state;
 
     PRINT("The IOSSM sample application for error injection starts");
     handle = iossm_open(IOSSM_INSTANCE_0);
@@ -57,6 +85,32 @@ void iossm_task(void)
     {
         ERROR("Failed to open iossm instande");
         ERROR("Exiting from iossm sample");
+        return;
+    }
+
+    ret = iossm_get_calibration_state(handle, &cal_state);
+    if (ret < 0)
+    {
+        ERROR("Unable to read calibration state %d", ret);
+        return;
+    }
+    print_calibration_state(cal_state);
+    if (cal_state != IOSSM_CAL_STATE_SUCCESS)
+    {
+        ERROR("Unexpected calibration state after boot");
+        return;
+    }
+
+    ecc_enabled = iossm_is_ecc_enabled(handle);
+    if (ecc_enabled < 0)
+    {
+        ERROR("Unable to read ECC enable status %d", ecc_enabled);
+        return;
+    }
+    PRINT("ECC enabled: %d", ecc_enabled);
+    if (ecc_enabled == 0)
+    {
+        ERROR("ECC is disabled; error injection sample cannot run");
         return;
     }
 
@@ -95,14 +149,17 @@ void iossm_task(void)
         return;
     }
 
+    /* Allow the IO96B ECC interrupt to run before the mailbox ack clears it */
+    vTaskDelay(pdMS_TO_TICKS(50U));
+
     resp_state = iossm_ack_int(handle, IOSSM_ECC_UNCRCT_EVENT_DET);
     if (resp_state == 0)
     {
-        PRINT("interrupt acknowledged succesfully");
+        PRINT("uncorrectable interrupt acknowledged succesfully");
     }
     else
     {
-        ERROR("failed to acknowledge interrupt");
+        ERROR("failed to acknowledge uncorrectable interrupt");
         return;
     }
 
@@ -119,17 +176,19 @@ void iossm_task(void)
         return;
     }
 
-    resp_state = iossm_ack_int(handle, IOSSM_ECC_UNCRCT_EVENT_DET);
+    resp_state = iossm_ack_int(handle, IOSSM_ECC_CRCT_EVENT_DET);
     if (resp_state == 0)
     {
-        PRINT("interrupt acknowledged succesfully");
+        PRINT("correctable interrupt acknowledged succesfully");
     }
     else
     {
-        ERROR("failed to acknowledge interrupt");
+        ERROR("failed to acknowledge correctable interrupt");
         return;
     }
 
+    PRINT("Error counts: sbe %d dbe %d", iossm_get_sbe_error_count(handle),
+            iossm_get_dbe_error_count(handle));
     PRINT("The IOSSM sample application for error injection completed");
 
     vTaskDelete(NULL);

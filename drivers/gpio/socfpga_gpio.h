@@ -81,12 +81,12 @@
 #define GPIO_INSTANCE0       (1U)   /*!< GPIO instance 0. */
 #define PINMUX_REG(p)                                                 \
 	(((p) < 40U) ?                                                    \
-	 (0x10D13000U + (4U * (p))) :                                     \
-	 (0x10D13100U + (4U * ((p) - 40U)))) /**< Returns pinmux register */
+	 (0x09166000U + (4U * (p))) :                     \
+	 (0x09166000U + (4U * ((p) - 40U)))) /**< Returns pinmux register */
 #define PINMUX_GPIO        (0x08U)       /*!< GPIO functionality bit. */
 #define PINMUX_MASK        (0x0FU)       /*!< Pin functionality mask. */
-#define GPIO0_BASE_ADDR    (0x10C03200U)             /*!< GPIO instance 0 base address. */
-#define GPIO1_BASE_ADDR    (0x10C03300U)             /*!< GPIO instance 1 base address. */
+#define GPIO0_BASE_ADDR    (0x09076000U) /*!< GPIO instance 0 base address. */
+#define GPIO1_BASE_ADDR    (0x09077000U) /*!< GPIO instance 1 base address. */
 #define GET_GPIO_BASE_ADDR(instance)    (((instance) < 24U) ? GPIO0_BASE_ADDR \
     : GPIO1_BASE_ADDR)                            /*!< Returns the base address of GPIO pin. */
 /**

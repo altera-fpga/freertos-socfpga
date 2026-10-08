@@ -55,8 +55,9 @@
 
 /* Test configurations */
 
-#define PB_PIN         GPIO1_PIN4
-#define LED_PIN        GPIO0_PIN11
+/*PIN5 & PIN6 connected together via loopback mechanism in simics model */
+#define PB_PIN         GPIO1_PIN6
+#define LED_PIN        GPIO1_PIN5
 #define PINMUX_GPIO    (0x08U)
 #define PINMUX_MASK    (0x0FU)
 

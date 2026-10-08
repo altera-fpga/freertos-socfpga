@@ -15,6 +15,15 @@
 
 #define CLK_SUCCESS    0U
 #define CLK_ERROR      1U
+#ifndef AGILEX72_OSC1_RATE_HZ
+#define AGILEX72_OSC1_RATE_HZ             100000000U
+#endif
+#ifndef AGILEX72_INTOSC_DIV2_RATE_HZ
+#define AGILEX72_INTOSC_DIV2_RATE_HZ      500000000U
+#endif
+#ifndef AGILEX72_F2S_RATE_HZ
+#define AGILEX72_F2S_RATE_HZ              100000000U
+#endif
 /**
  * @brief Read Source VCO clock for given block
  */
@@ -215,24 +224,87 @@ static uint32_t pclk_mngr_get_qspi_clk(void)
     return qspi_clk;
 }
 
-/**
- * @brief Read L4 Main clock
- */
-static uint32_t pclk_mngr_get_l4_main_clk(void)
-{
-    uint32_t l4_main_clk;
-    l4_main_clk = pclk_mngr_get_l3_main_free_clk();
-    return l4_main_clk;
-}
 
 /**
  * @brief Read SSPI clock
  */
 static uint32_t pclk_mngr_get_sspi_clk(void)
 {
-    uint32_t sspi_clk;
-    sspi_clk = pclk_mngr_get_l4_main_clk();
-    return sspi_clk;
+    uint32_t val;
+    uint32_t source;
+    uint32_t noc_div;
+    uint32_t ref_rate;
+    uint32_t n_high;
+    uint32_t n_low;
+    uint32_t n_div;
+    uint32_t multiplier;
+    uint32_t fraction;
+    uint32_t c_high;
+    uint32_t c_low;
+    uint32_t c_div;
+    uint64_t rate;
+
+    val = RD_REG32(CLK_MNGR_BASE_ADDR + 0x00F0U);
+    if ((val & (1U << 9U)) != 0U)
+    {
+        val = RD_REG32(CLK_MNGR_BASE_ADDR + 0x0004U);
+        return ((val & (1U << 25U)) != 0U) ?
+                AGILEX72_INTOSC_DIV2_RATE_HZ : AGILEX72_OSC1_RATE_HZ;
+    }
+
+    val = RD_REG32(CLK_MNGR_BASE_ADDR + 0x0108U);
+    source = (val >> 16U) & 7U;
+    noc_div = (val & 0x7FFU) + 1U;
+    switch (source)
+    {
+        case 0U:
+            break;
+        case 1U:
+            return AGILEX72_OSC1_RATE_HZ / noc_div;
+        case 2U:
+            return AGILEX72_INTOSC_DIV2_RATE_HZ / noc_div;
+        case 3U:
+            return AGILEX72_F2S_RATE_HZ / noc_div;
+        default:
+            return 0U;
+    }
+
+    val = RD_REG32(CLK_MNGR_GPPLL0_BASE_ADDR + 0x0160U);
+    source = (val >> 27U) & 3U;
+    switch (source)
+    {
+        case 0U:
+            ref_rate = AGILEX72_OSC1_RATE_HZ;
+            break;
+        case 1U:
+            ref_rate = AGILEX72_INTOSC_DIV2_RATE_HZ / 5U;
+            break;
+        case 2U:
+            ref_rate = AGILEX72_F2S_RATE_HZ;
+            break;
+        default:
+            return 0U;
+    }
+
+    val = RD_REG32(CLK_MNGR_GPPLL0_BASE_ADDR + 0x0004U);
+    n_high = val & 0xFFU;
+    n_low = (val >> 9U) & 0xFFU;
+    n_high = (n_high == 0U) ? 256U : n_high;
+    n_low = (n_low == 0U) ? 256U : n_low;
+    n_div = ((val & 0x100U) != 0U) ? 1U : n_high + n_low;
+    multiplier = (val >> 20U) & 0x1FFU;
+    fraction = RD_REG32(CLK_MNGR_GPPLL0_BASE_ADDR + 0x005CU) & 0xFFFFFFU;
+    rate = (uint64_t)ref_rate * (((uint64_t)multiplier << 24U) + fraction);
+    rate /= (uint64_t)n_div << 24U;
+
+    val = RD_REG32(CLK_MNGR_GPPLL0_BASE_ADDR + 0x0028U);
+    c_high = (val >> 23U) & 0xFFU;
+    c_low = (val >> 14U) & 0xFFU;
+    c_high = (c_high == 0U) ? 256U : c_high;
+    c_low = (c_low == 0U) ? 256U : c_low;
+    c_div = (((val >> 23U) & 0x100U) != 0U) ? 1U : c_high + c_low;
+    rate = rate / c_div / noc_div;
+    return (rate <= UINT32_MAX) ? (uint32_t)rate : 0U;
 }
 
 /**

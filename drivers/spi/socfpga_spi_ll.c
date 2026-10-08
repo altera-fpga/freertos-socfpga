@@ -34,9 +34,9 @@ static void spi_enable_clock(uint32_t instance, spi_role_t role)
     uint32_t shift;
 
     shift = spi_get_clk_shift(instance, role);
-    val = RD_REG32(CLK_PERPLL);
+    val = RD_REG32(CLK_SPI_GATE);
     val |= (1U << shift);
-    WR_REG32(CLK_PERPLL_EN, val);
+    WR_REG32(CLK_SPI_GATE, val);
 }
 
 /**
@@ -48,9 +48,9 @@ static void spi_disable_clock(uint32_t instance, spi_role_t role)
     uint32_t shift;
 
     shift = spi_get_clk_shift(instance, role);
-    val = RD_REG32(CLK_PERPLL);
+    val = RD_REG32(CLK_SPI_GATE);
     val &= ~(1U << shift);
-    WR_REG32(CLK_PERPLL_EN, val);
+    WR_REG32(CLK_SPI_GATE, val);
 }
 
 /**
@@ -236,7 +236,15 @@ int32_t spi_set_config(uint32_t base_addr, uint32_t freq, spi_mode_t mode)
     val &= ~((uint32_t)1U << SPI_CTRLR0_SCPOL_POS);
     val &= ~SPI_CTRLR0_DFS_MASK;
     val &= ~SPI_CTRLR0_DFS_32_MASK;
-    val |= (7U << SPI_CTRLR0_DFS_POS);
+    WR_REG32(base_addr + SPI_CTRLR0, val | SPI_CTRLR0_DFS_MASK);
+    if ((RD_REG32(base_addr + SPI_CTRLR0) & SPI_CTRLR0_DFS_MASK) != 0U)
+    {
+        val |= (7U << SPI_CTRLR0_DFS_POS);
+    }
+    else
+    {
+        val |= (7U << SPI_CTRLR0_DFS_32_POS);
+    }
 
     switch (mode)
     {

@@ -11,6 +11,7 @@
 #define __SOCFPGA_CLK_MNGR_REG_H__
 
 #define CLK_MNGR_BASE_ADDR                           0x0915C000U
+#define CLK_MNGR_GPPLL0_BASE_ADDR                    0x0915E000U
 
 /* Control Register */
 #define CLK_MNGR_CTRL                                0x0000U

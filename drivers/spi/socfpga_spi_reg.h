@@ -9,18 +9,19 @@
 #ifndef __SOCFPGA_SPI_REG_H__
 #define __SOCFPGA_SPI_REG_H__
 
-#define GET_BASE_ADDR_MASTER(instance)       ((uint32_t)(0x10DA4000U + \
+#include "socfpga_clk_mngr_reg.h"
+
+#define GET_BASE_ADDR_MASTER(instance)       ((uint32_t)(0x09090000U + \
     ((instance) * 0x1000U)))
 #define GET_BASE_ADDR_SLAVE(instance)        ((uint32_t)(0x10DA2000U + \
     ((instance) * 0x1000U)))
 #define GET_BASE_ADDR(instance)              GET_BASE_ADDR_MASTER(instance)
 
-#define CLK_PERPLL                                  0x10D1007CU
-#define CLK_PERPLL_EN                               (0x0U + CLK_PERPLL)
-#define CLK_SPIM0_SHIFT                             9U
-#define CLK_SPIM1_SHIFT                             11U
-#define CLK_SPIS0_SHIFT                             12U
-#define CLK_SPIS1_SHIFT                             13U
+#define CLK_SPI_GATE                                (CLK_MNGR_BASE_ADDR + 0x00D0U)
+#define CLK_SPIM0_SHIFT                             11U
+#define CLK_SPIM1_SHIFT                             12U
+#define CLK_SPIS0_SHIFT                             13U
+#define CLK_SPIS1_SHIFT                             14U
 
 #define RST_PER0                                    0x10D11024U
 #define RST_SPI_SHIFT                               17U

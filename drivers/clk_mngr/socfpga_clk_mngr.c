@@ -127,21 +127,234 @@ static uint32_t pclk_mngr_get_l3_main_free_clk(void)
     return l3_main_free_clk;
 }
 
+/*
+ * Agilex72 / KM parent reference rates (linux SoCDK DT defaults).
+ * BOOT_SCRATCH_COLD1/2 override osc1 / f2s when ATF filled them.
+ */
+#define AGILEX72_OSC1_HZ               100000000U
+#define AGILEX72_CB_INTOSC_DIV2_HZ     500000000U
+#define AGILEX72_CB_INTOSC_DIV10_HZ    (AGILEX72_CB_INTOSC_DIV2_HZ / 5U)
+#define AGILEX72_F2S_FREE_HZ           100000000U
+
 /**
- * @brief Read L4 SP clock
+ * @brief GPPLL0 / free-clk / boot-clk parent rate (Hz)
+ * @param src 0=osc1, 1=cb-intosc-div10 (PLL) or div2 (free/boot), 2=f2s
+ * @param use_intosc_div10 true for GPPLL mux, false for free/boot mux
+ */
+static uint32_t pclk_mngr_agilex72_parent_hz(uint32_t src, uint8_t use_intosc_div10)
+{
+    uint32_t hz = 0U;
+
+    switch (src)
+    {
+        case 0U:
+            hz = RD_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_BOOT_SCRATCH_COLD1);
+            if (hz == 0U)
+            {
+                hz = AGILEX72_OSC1_HZ;
+            }
+            break;
+
+        case 1U:
+            hz = (use_intosc_div10 != 0U) ?
+                    AGILEX72_CB_INTOSC_DIV10_HZ : AGILEX72_CB_INTOSC_DIV2_HZ;
+            break;
+
+        case 2U:
+            hz = RD_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_BOOT_SCRATCH_COLD2);
+            if (hz == 0U)
+            {
+                hz = AGILEX72_F2S_FREE_HZ;
+            }
+            break;
+
+        default:
+            break;
+    }
+
+    return hz;
+}
+
+/**
+ * @brief GPPLL0 VCO rate
+ */
+static uint32_t pclk_mngr_agilex72_gppll0_vco(uint32_t parent_hz)
+{
+    uint32_t reg;
+    uint32_t cr_n_hi;
+    uint32_t cr_n_lo;
+    uint32_t crhi_m;
+    uint32_t n_div;
+    uint32_t cr_fract;
+    uint64_t vco_freq;
+    uint8_t bypass;
+
+    reg = RD_REG32(CLK_MNGR_GPPLL0_BASE_ADDR + AGILEX72_GPPLL_RATE_REG);
+    bypass = ((reg & AGILEX72_GPPLL_BYPASS_DIV_MASK) != 0U) ? 1U : 0U;
+
+    cr_n_hi = reg & AGILEX72_GPPLL_CR_N_HI_MASK;
+    cr_n_lo = (reg & AGILEX72_GPPLL_CR_N_LO_MASK) >> AGILEX72_GPPLL_CR_N_LO_SHIFT;
+    crhi_m = (reg & AGILEX72_GPPLL_CRHI_M_MASK) >> AGILEX72_GPPLL_CRHI_M_SHIFT;
+
+    cr_fract = RD_REG32(CLK_MNGR_GPPLL0_BASE_ADDR + AGILEX72_GPPLL_FRACT_REG) &
+            AGILEX72_GPPLL_FRACT_MASK;
+
+    /* 0 represents 256 */
+    if (cr_n_hi == 0U)
+    {
+        cr_n_hi = 256U;
+    }
+    if (cr_n_lo == 0U)
+    {
+        cr_n_lo = 256U;
+    }
+
+    n_div = (bypass != 0U) ? 1U : (cr_n_lo + cr_n_hi);
+
+    /* vco = parent * (M + fract/2^24) / N */
+    vco_freq = (uint64_t)parent_hz *
+            (((uint64_t)crhi_m << 24) + (uint64_t)cr_fract);
+    vco_freq /= ((uint64_t)n_div << 24);
+
+    return (uint32_t)vco_freq;
+}
+
+/**
+ * @brief GPPLL0 C1 output rate
+ */
+static uint32_t pclk_mngr_agilex72_gppll0_c1(uint32_t vco_hz)
+{
+    uint32_t reg;
+    uint32_t crhi_c;
+    uint32_t crlo_c;
+    uint32_t c_div;
+    uint8_t bypass;
+
+    reg = RD_REG32(CLK_MNGR_GPPLL0_BASE_ADDR + AGILEX72_GPPLL_C1_REG);
+    bypass = (((reg >> AGILEX72_GPPLL_C1_HI_SHIFT) &
+            AGILEX72_GPPLL_BYPASS_DIV_MASK) != 0U) ? 1U : 0U;
+
+    crlo_c = (reg >> AGILEX72_GPPLL_C1_LO_SHIFT) & AGILEX72_GPPLL_CR_C_MASK;
+    crhi_c = (reg >> AGILEX72_GPPLL_C1_HI_SHIFT) & AGILEX72_GPPLL_CR_C_MASK;
+
+    if (crhi_c == 0U)
+    {
+        crhi_c = 256U;
+    }
+    if (crlo_c == 0U)
+    {
+        crlo_c = 256U;
+    }
+
+    c_div = (bypass != 0U) ? 1U : (crhi_c + crlo_c);
+    if (c_div == 0U)
+    {
+        return 0U;
+    }
+
+    return vco_hz / c_div;
+}
+
+/**
+ * @brief boot_clk rate (STAT BOOTCLKSRC selects osc1 vs cb-intosc-div2)
+ */
+static uint32_t pclk_mngr_agilex72_boot_clk(void)
+{
+    uint32_t stat;
+    uint32_t src;
+
+    stat = RD_REG32(CLK_MNGR_BASE_ADDR + CLK_MNGR_STAT);
+    src = (stat & CLK_MNGR_STAT_BOOTCLKSRC_MASK) >> CLK_MNGR_STAT_BOOTCLKSRC_POS;
+
+    return pclk_mngr_agilex72_parent_hz(src, 0U);
+}
+
+/**
+ * @brief lsp_noc_free_clk rate
+ */
+static uint32_t pclk_mngr_agilex72_lsp_noc_free(void)
+{
+    uint32_t ctr;
+    uint32_t src;
+    uint32_t cnt;
+    uint32_t parent_hz = 0U;
+    uint32_t pll_src;
+    uint32_t vco;
+
+    ctr = RD_REG32(CLK_MNGR_BASE_ADDR + AGILEX72_CLKMGR_LSPNOC_FREE_CTR);
+    src = (ctr >> AGILEX72_CLKMGR_FREE_SRC_POS) & AGILEX72_CLKMGR_FREE_SRC_MASK;
+    cnt = (ctr & AGILEX72_CLKMGR_FREE_CNT_MASK) + 1U;
+
+    switch (src)
+    {
+        case 0U: /* gppll0-c1 */
+            pll_src = RD_REG32(CLK_MNGR_BASE_ADDR + AGILEX72_CLKMGR_GPPLL0_SRC);
+            pll_src = (pll_src >> AGILEX72_CLKMGR_PLL_SRC_POS) &
+                    AGILEX72_CLKMGR_PLL_SRC_MASK;
+            parent_hz = pclk_mngr_agilex72_parent_hz(pll_src, 1U);
+            vco = pclk_mngr_agilex72_gppll0_vco(parent_hz);
+            parent_hz = pclk_mngr_agilex72_gppll0_c1(vco);
+            break;
+
+        case 1U: /* osc1 */
+            parent_hz = pclk_mngr_agilex72_parent_hz(0U, 0U);
+            break;
+
+        case 2U: /* cb-intosc-div2 */
+            parent_hz = pclk_mngr_agilex72_parent_hz(1U, 0U);
+            break;
+
+        case 3U: /* f2s-free */
+            parent_hz = pclk_mngr_agilex72_parent_hz(2U, 0U);
+            break;
+
+        default:
+            break;
+    }
+
+    if ((parent_hz == 0U) || (cnt == 0U))
+    {
+        return 0U;
+    }
+
+    return parent_hz / cnt;
+}
+
+/**
+ * @brief Read L4 SP clock (Agilex72 lsp_sp_clk)
+ *
+ * Chain: gppll0 → c1 → lsp_noc_free (+0x108) → lsp_sp NOCDIV (+0x10c[7:6]),
+ * or boot_clk if BYPASS (+0xf0) bit 9 is set.
  */
 static uint32_t pclk_mngr_get_l4_sp_clk(void)
 {
-    uint32_t l4_sp_clk, l4_sp_clk_div;
-    l4_sp_clk = pclk_mngr_get_l3_main_free_clk();
-    if (l4_sp_clk != 0U)
+    uint32_t bypass;
+    uint32_t nocdiv;
+    uint32_t sp_div_exp;
+    uint32_t parent_hz;
+    uint32_t div;
+
+    bypass = RD_REG32(CLK_MNGR_BASE_ADDR + AGILEX72_CLKMGR_BYPASS);
+    if (((bypass >> AGILEX72_CLKMGR_LSP_SP_BYPASS_POS) & 1U) != 0U)
     {
-        l4_sp_clk_div = RD_REG32(CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV);
-        l4_sp_clk_div = (l4_sp_clk_div & CLK_MNGR_NOCDIV_L4SPCLK_MASK) >>
-                CLK_MNGR_NOCDIV_L4SPCLK_POS;
-        l4_sp_clk = l4_sp_clk >> l4_sp_clk_div;
+        parent_hz = pclk_mngr_agilex72_boot_clk();
     }
-    return l4_sp_clk;
+    else
+    {
+        parent_hz = pclk_mngr_agilex72_lsp_noc_free();
+    }
+
+    if (parent_hz == 0U)
+    {
+        return 0U;
+    }
+
+    nocdiv = RD_REG32(CLK_MNGR_BASE_ADDR + AGILEX72_CLKMGR_NOCDIV);
+    sp_div_exp = (nocdiv >> AGILEX72_CLKMGR_LSP_SP_DIV_POS) &
+            ((1U << AGILEX72_CLKMGR_LSP_SP_DIV_WIDTH) - 1U);
+    div = 1U << sp_div_exp;
+
+    return parent_hz / div;
 }
 
 /**

@@ -707,6 +707,15 @@ static void spi_xfer(spi_handle_t hspi, uint32_t nbytes)
     if (hspi->role == SPI_ROLE_MASTER)
     {
         spi_select_chip(hspi->instance, hspi->slave_id);
+#ifdef AGILEX72
+        INFO("SPI transfer setup: DFS=%u DFS32=%u CTRLR0=0x%08x SER=0x%08x",
+            (unsigned int)(RD_REG32(hspi->base_addr + SPI_CTRLR0) &
+                SPI_CTRLR0_DFS_MASK),
+            (unsigned int)((RD_REG32(hspi->base_addr + SPI_CTRLR0) &
+                SPI_CTRLR0_DFS_32_MASK) >> SPI_CTRLR0_DFS_32_POS),
+            (unsigned int)RD_REG32(hspi->base_addr + SPI_CTRLR0),
+            (unsigned int)RD_REG32(hspi->base_addr + SPI_SER));
+#endif
     }
 
     if (hspi->is_tx_on == true)

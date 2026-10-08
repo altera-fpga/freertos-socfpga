@@ -12,6 +12,7 @@
 
 #ifdef AGILEX72
 #define CLK_MNGR_BASE_ADDR                           0x0915C000U
+#define CLK_MNGR_GPPLL0_BASE_ADDR                    0x0915E000U
 #else
 #define CLK_MNGR_BASE_ADDR                           0x10D10000U
 #endif

@@ -232,10 +232,10 @@
                                                                              0x0178
 /* dma_tbu_stream_ctrl_reg_0_dma0 */
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0 \
-                                                                             0x017C
+                                                                             0x0D04
 /* dma_tbu_stream_ctrl_reg_0_dma1 */
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1 \
-                                                                             0x0180
+                                                                             0x0D10
 /* sdm_tbu_stream_ctrl_reg_1_sdm */
 #define SYS_MNGR_SDM_TBU_STREAM_CTRL_REG_1_SDM \
                                                                              0x0184
@@ -265,10 +265,10 @@
                                                                              0x01A4
 /* dma_tbu_stream_id_Ax_reg_0_dma0 */
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0 \
-                                                                             0x01A8
+                                                                             0x0D08
 /* dma_tbu_stream_id_Ax_reg_0_dma1 */
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1 \
-                                                                             0x01AC
+                                                                             0x0D14
 /* sdm_tbu_stream_id_Ax_reg_1_sdm */
 #define SYS_MNGR_SDM_TBU_STREAM_ID_AX_REG_1_SDM \
                                                                              0x01B0

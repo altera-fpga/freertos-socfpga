@@ -13,11 +13,14 @@
 #include "socfpga_cache.h"
 #include "socfpga_interrupt.h"
 #include "socfpga_rst_mngr.h"
+#include "socfpga_sys_mngr_reg.h"
 #include "osal_log.h"
 
 #define MULTI_BLK_LLI_MODE_ENABLED    1
 #define DMA_NUM_INSTANCE              2U
 #define DMA_NUM_CHANNELS              4U
+#define DMA0_STREAM_ID                8U
+#define DMA1_STREAM_ID                9U
 #define MAX_LLI_PER_CHANNEL           128U
 #define CH_SUSPEND_TIMEOUT_COUNT      100U
 /* Max block size available is 32767 */
@@ -37,9 +40,26 @@ struct dma_channel_reg_list
     uint64_t reserved;
 } __attribute__((packed, aligned(64)));
 
-static uint32_t inst_base_addr[DMA_NUM_INSTANCE] =
+static const uint32_t inst_base_addr[DMA_NUM_INSTANCE] =
 {
-    0x10DB0000U, 0x10DC0000U
+    DMAC0_BASE_ADDR, DMAC1_BASE_ADDR
+};
+
+static const uint32_t stream_ctrl_addr[DMA_NUM_INSTANCE] =
+{
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0,
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1
+};
+
+static const uint32_t stream_id_addr[DMA_NUM_INSTANCE] =
+{
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0,
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1
+};
+
+static const uint32_t stream_id[DMA_NUM_INSTANCE] =
+{
+    DMA0_STREAM_ID, DMA1_STREAM_ID
 };
 
 static uint32_t ch_offset_addr[DMA_NUM_CHANNELS] =
@@ -124,6 +144,14 @@ dma_handle_t dma_open(uint32_t instance, uint32_t ch)
             return NULL;
         }
     }
+    WR_REG32(stream_id_addr[instance],
+            (stream_id[instance] <<
+            SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0_RMMUSID_REG_VAL_POS) |
+            (stream_id[instance] <<
+            SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0_WMMUSID_REG_VAL_POS));
+    WR_REG32(stream_ctrl_addr[instance],
+            SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0_RSTREAMIDEN_REG_CTRL_MASK |
+            SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0_WSTREAMIDEN_REG_CTRL_MASK);
     phandle = &hdma_default[instance][ch];
     phandle->base_address = inst_base_addr[instance];
     phandle->ch_offset = inst_base_addr[instance] + ch_offset_addr[ch];

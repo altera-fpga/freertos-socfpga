@@ -1,3 +1,721 @@
+#ifdef AGILEX72
+/*
+ * SPDX-FileCopyrightText: Copyright (C) 2025 Altera Corporation
+ *
+ * SPDX-License-Identifier: MIT-0
+ *
+ * Driver implementation for QSPI
+ */
+
+#include <stdint.h>
+#include <stdio.h>
+#include "socfpga_qspi.h"
+#include "socfpga_interrupt.h"
+#include "socfpga_qspi_reg.h"
+#include "socfpga_qspi_ll.h"
+#include "socfpga_flash.h"
+#include "osal_log.h"
+
+#define DEFAULT_REMAP_ADDR    0U
+#define XSPI_READ_CHUNK_SIZE  4096U
+#define XSPI_READ_4B_CMD      0x13U
+#define XSPI_PROGRAM_4B_CMD   0x12U
+#define XSPI_ERASE_4B_CMD     0x21U
+static uint32_t xspi_current_bank = UINT32_MAX;
+
+/**
+ * @brief Enable interrupt
+ */
+void qspi_enable_int(uint32_t type)
+{
+    (void)type;
+}
+
+/**
+ * @brief Disable interrupt
+ */
+void qspi_disable_int(uint32_t mask)
+{
+    (void)mask;
+}
+
+/**
+ * @brief Set QSPI callback
+ */
+int32_t  qspi_set_callback(qspi_descriptor_t *qspi_handle, qspi_callback_t
+        callback, void *puser_context)
+{
+    qspi_handle->xqspi_callback = callback;
+    qspi_handle->cb_usercontext = puser_context;
+    return QSPI_OK;
+}
+
+
+/**
+ * @brief QSPI ISR
+ */
+#if QSPI_ENABLE_INT_MODE
+void qspi_isr(void *pparam){
+
+    uint32_t status;
+    qspi_descriptor_t *pqspi_peripheral;
+    pqspi_peripheral = (qspi_descriptor_t *)pparam;
+
+    status = qspi_get_int_status();
+    qspi_set_int_status(status);
+
+    if (((status & QSPI_IND_OPDONE) != 0U) || ((status & QSPI_XFER_LVLBRCH) !=
+            0U))
+    {
+        if (pqspi_peripheral->is_wr_op != 0U)
+        {
+            if (((status & QSPI_XFER_LVLBRCH) != 0U) || ((status &
+                    QSPI_IND_OPDONE) != 0U))
+            {
+                /*Write data to SRAM if bytes left*/
+                if (pqspi_peripheral->bytes_left > 0U)
+                {
+                    uint32_t bytes_written = 0U;
+                    (void)qspi_indirect_write(
+                            pqspi_peripheral->start_addr,
+                            pqspi_peripheral->buffer,
+                            pqspi_peripheral->bytes_left, &bytes_written);
+                    pqspi_peripheral->bytes_left -= bytes_written;
+                    pqspi_peripheral->buffer += bytes_written;
+                    pqspi_peripheral->start_addr += bytes_written;
+                }
+                else
+                {
+                    if ((status & QSPI_IND_OPDONE) != 0U)
+                    {
+                        qspi_clear_indwr_op_status();
+                    }
+                    if (pqspi_peripheral->is_async != 0U)
+                    {
+                        (*pqspi_peripheral->xqspi_callback)(QSPI_OK,
+                                pqspi_peripheral->cb_usercontext);
+                        qspi_disable_int(QSPI_XFER_LVLBRCH | QSPI_IND_OPDONE);
+                        pqspi_peripheral->is_busy = false;
+                    }
+                    else
+                    {
+                        if (osal_semaphore_post(pqspi_peripheral->sem) == false)
+                        {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            if (((status & QSPI_XFER_LVLBRCH) != 0U) || ((status &
+                    QSPI_IND_OPDONE) != 0U))
+            {
+                if (pqspi_peripheral->bytes_left > 0U)
+                {
+                    uint32_t bytes_read = 0U;
+                    (void)qspi_read_indirect(
+                            pqspi_peripheral->start_addr,
+                            pqspi_peripheral->buffer,
+                            pqspi_peripheral->bytes_left, &bytes_read);
+
+                    pqspi_peripheral->bytes_left -= bytes_read;
+                    pqspi_peripheral->buffer += bytes_read;
+                    pqspi_peripheral->start_addr += bytes_read;
+                }
+                else
+                {
+                    if ((status & QSPI_IND_OPDONE) != 0U)
+                    {
+                        qspi_clear_indrd_op_status();
+                    }
+                    if (pqspi_peripheral->is_async != 0U)
+                    {
+                        (*pqspi_peripheral->xqspi_callback)(QSPI_OK,
+                                pqspi_peripheral->cb_usercontext);
+                        qspi_disable_int(QSPI_XFER_LVLBRCH | QSPI_IND_OPDONE);
+                        pqspi_peripheral->is_busy = false;
+                    }
+                    else
+                    {
+                        if (osal_semaphore_post(pqspi_peripheral->sem) == true)
+                        {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
+
+/**
+ * @brief Initialize QSPI interface
+ */
+int32_t qspi_init(qspi_descriptor_t *qspi_handle)
+{
+    (void)qspi_handle;
+    return qspi_xspi_init() == 0 ? QSPI_OK : QSPI_ERROR;
+}
+
+/**
+ * @brief Enable flash command send
+ */
+/**
+ * @brief Send flash command
+ */
+int32_t qspi_send_flashcmd(uint32_t cmd)
+{
+    return qspi_xspi_transfer((uint8_t)cmd, 0U, 0U, 0U, NULL, 0U,
+            false) == 0 ? QSPI_OK : QSPI_ERROR;
+}
+
+/**
+ * @brief Read SFDP parametes from flash
+ */
+int32_t qspi_read_sfdp(uint32_t address, uint8_t size, uint32_t *data)
+{
+    uint8_t bytes[8] = { 0U };
+
+    if ((data == NULL) || (size == 0U) || (size > sizeof(bytes)) ||
+            (qspi_xspi_transfer(QSPI_READ_SFDP_CMD, address, 3U, 1U,
+            bytes, size, true) != 0))
+    {
+        return QSPI_ERROR;
+    }
+    (void)memcpy(data, bytes, size);
+    return QSPI_OK;
+}
+
+/**
+ * @brief Send flash write command
+ */
+int32_t qspi_send_flash_writecmd(uint8_t cmd, uint8_t numbytes, uint32_t *data)
+{
+    uint8_t bytes[8] = { 0U };
+
+    if ((data == NULL) || (numbytes == 0U) || (numbytes > sizeof(bytes)))
+    {
+        return QSPI_ERROR;
+    }
+    (void)memcpy(bytes, data, numbytes);
+    return qspi_xspi_transfer(cmd, 0U, 0U, 0U, bytes, numbytes,
+            false) == 0 ? QSPI_OK : QSPI_ERROR;
+}
+
+/**
+ * @brief Send flash read command
+ */
+int32_t qspi_send_flash_readcmd(uint8_t cmd, uint8_t numbytes, uint32_t *data)
+{
+    uint8_t bytes[8] = { 0U };
+
+    if ((data == NULL) || (numbytes == 0U) || (numbytes > sizeof(bytes)) ||
+            (qspi_xspi_transfer(cmd, 0U, 0U, 0U, bytes, numbytes,
+            true) != 0))
+    {
+        return QSPI_ERROR;
+    }
+    (void)memcpy(data, bytes, numbytes);
+    return QSPI_OK;
+}
+
+/**
+ * @brief Wait for flash erase or program
+ */
+int32_t qspi_wait_for_eraseand_program(void)
+{
+    uint32_t status = 0U;
+
+    for (uint32_t count = 0U; count < 100000U; count++)
+    {
+        if (qspi_send_flash_readcmd(QSPI_READ_STATUS_CMD, 1U, &status) !=
+                QSPI_OK)
+        {
+            return QSPI_ERROR;
+        }
+        if ((status & QSPI_READ_STATUS_POS) == 0U)
+        {
+            return QSPI_OK;
+        }
+    }
+    ERROR("SPI NOR remained busy");
+    return QSPI_ERROR;
+}
+
+/**
+ * @brief Send command for QSPI sector erase
+ */
+int32_t qspi_erase(uint32_t address)
+{
+    if ((qspi_send_flashcmd(QSPI_WRITE_ENABLE_CMD) != QSPI_OK) ||
+            (qspi_xspi_transfer(XSPI_ERASE_4B_CMD,
+            address, 4U, 0U, NULL, 0U, false) != 0) ||
+            (qspi_wait_for_eraseand_program() != QSPI_OK))
+    {
+        return QSPI_ERROR;
+    }
+
+    return qspi_send_flashcmd(QSPI_WRITE_DISABLE_CMD);
+}
+
+/**
+ * @brief Wait for QSPI erase and program
+ */
+int32_t qspi_write_finish(void)
+{
+    return qspi_wait_for_eraseand_program();
+}
+
+/**
+ * @brief Select QPSI flash bank
+ */
+int32_t qspi_select_bank(uint32_t *bank_addr)
+{
+    uint32_t bank;
+
+    if (bank_addr == NULL)
+    {
+        return QSPI_ERROR;
+    }
+    bank = *bank_addr & 0xFFU;
+    if (bank == xspi_current_bank)
+    {
+        return QSPI_OK;
+    }
+
+    if ((qspi_send_flashcmd(QSPI_WRITE_ENABLE_CMD) != QSPI_OK) ||
+            (qspi_send_flash_writecmd(QSPI_EXT_REG_CMD, 1U, &bank) !=
+            QSPI_OK) ||
+            (qspi_send_flashcmd(QSPI_WRITE_DISABLE_CMD) != QSPI_OK))
+    {
+        return QSPI_ERROR;
+    }
+    xspi_current_bank = bank;
+    return QSPI_OK;
+}
+
+/**
+ * @brief Write indirectly to the QSPI flash page
+ */
+int32_t qspi_page_write_indirect(uint32_t offset, uint8_t *data, uint32_t size,
+        uint32_t *count)
+{
+    uint32_t sram_partition = ((qspi_reg_get_data((uint32_t)QSPI_SRAMPART)) &
+            QSPI_SRAM_RD_CAP_MASK);
+    uint32_t w_capacity = (uint32_t)QSPI_TOTAL_SRAM_SIZE - sram_partition;
+    volatile uint32_t *dest_addr = (uint32_t *)QSPI_DATA_BASE;
+    volatile uint8_t *dest_addr_byte = (uint8_t *)QSPI_DATA_BASE;
+    uint32_t w_fill_lvl, space;
+    uint8_t *w_data_byte = NULL;
+    uint32_t w_count = 0, *w_data = NULL;
+    if (dest_addr == NULL)
+    {
+        return QSPI_ERROR;
+    }
+
+    qspi_set_indwrstaddr(offset);
+    qspi_set_indwrcnt((uint32_t)size);
+    qspi_start_indwr();
+
+    while (w_count < size)
+    {
+
+        w_fill_lvl = ((qspi_get_sramfill() >> QSPI_SRAMFILL_WR_STATUS_POS) &
+                QSPI_SRAMFILL_WR_STATUS_MASK);
+
+        if ((w_capacity - w_fill_lvl) < 4U)
+        {
+            break;
+        }
+        space = ((w_capacity - w_fill_lvl) < (((uint32_t)size -
+                (uint32_t)w_count) / (uint32_t)sizeof(uint32_t)))
+                ? (w_capacity - w_fill_lvl)
+                : (((uint32_t)size - (uint32_t)w_count) /
+                (uint32_t)sizeof(uint32_t));
+
+        w_data = (uint32_t *)(data + w_count);
+        if (w_data == NULL)
+        {
+            return QSPI_ERROR;
+        }
+
+        for (uint32_t i = 0; i < space; ++i)
+        {
+            *dest_addr = *w_data;
+            w_data++;
+        }
+        w_count += (space * sizeof(uint32_t));
+        if ((size - w_count) < 4U)
+        {
+            w_data_byte = (uint8_t *)w_data;
+            if (w_data_byte == NULL)
+            {
+                return QSPI_ERROR;
+            }
+            while (w_count != size)
+            {
+                *dest_addr_byte = *w_data_byte;
+                w_data_byte++;
+                w_count++;
+            }
+        }
+    }
+#if QSPI_ENABLE_INT_MODE
+    *count = w_count;
+    return QSPI_OK;
+#else
+    int32_t ret = 0;
+    (void)count;
+    ret = qspi_write_finish();
+    if (ret != QSPI_OK)
+    {
+        return QSPI_ERROR;
+    }
+    if (w_count != size)
+    {
+        return QSPI_ERROR;
+    }
+    return QSPI_OK;
+#endif
+}
+
+/**
+ * @brief Write in indirect mode to QSPI flash bank
+ */
+int32_t qspi_bank_write_indirect(uint32_t bank_offset, uint8_t *data, uint32_t
+        size, uint32_t *w_count)
+{
+    uint32_t page_offset = bank_offset & (QSPI_PAGE_SIZE - 1U);
+    uint32_t w_size = size < (QSPI_PAGE_SIZE - page_offset)
+            ? size : (QSPI_PAGE_SIZE - page_offset);
+#if QSPI_ENABLE_INT_MODE
+    uint32_t int_status = 0U;
+    int32_t ret = QSPI_OK;
+
+    int_status = qspi_get_int_status();
+    qspi_set_int_status(int_status);
+
+    /*set the water mark level*/
+    if (size > QSPI_WRITE_WATER_LVL)
+    {
+        qspi_set_indwrwater(QSPI_WRITE_WATER_LVL);
+    }
+    else
+    {
+        qspi_set_indwrwater(size);
+    }
+
+    ret = qspi_page_write_indirect(bank_offset, data, w_size, w_count);
+    if (ret != QSPI_OK)
+    {
+        return QSPI_ERROR;
+    }
+    return QSPI_OK;
+#else
+    int32_t status = 0;
+    while (size > 0)
+    {
+        status = qspi_page_write_indirect(bank_offset, data, w_size, w_count);
+        if (status != QSPI_OK)
+        {
+            break;
+        }
+        bank_offset += w_size;
+        data += w_size;
+        size -= w_size;
+        w_size = size < QSPI_PAGE_SIZE ? size: QSPI_PAGE_SIZE;
+
+    }
+    return status;
+#endif
+}
+
+/**
+ * @brief Write indirectly to QSPI flash
+ */
+int32_t qspi_indirect_write(uint32_t address, uint8_t *data, uint32_t size,
+        uint32_t *w_count)
+{
+    uint32_t written = 0U;
+
+    if ((data == NULL) || (w_count == NULL) || (size == 0U))
+    {
+        return QSPI_ERROR;
+    }
+
+    while (written < size)
+    {
+        uint32_t bank_offset = address & (QSPI_BANK_SIZE - 1U);
+        uint32_t page_remaining = QSPI_PAGE_SIZE -
+                (bank_offset & (QSPI_PAGE_SIZE - 1U));
+        uint32_t bank_remaining = QSPI_BANK_SIZE - bank_offset;
+        uint32_t chunk = size - written;
+
+        if (chunk > page_remaining)
+        {
+            chunk = page_remaining;
+        }
+        if (chunk > bank_remaining)
+        {
+            chunk = bank_remaining;
+        }
+
+        if ((qspi_send_flashcmd(QSPI_WRITE_ENABLE_CMD) != QSPI_OK) ||
+            (qspi_xspi_transfer(XSPI_PROGRAM_4B_CMD, address, 4U, 0U,
+                &data[written], chunk, false) != 0) ||
+                (qspi_wait_for_eraseand_program() != QSPI_OK) ||
+                (qspi_send_flashcmd(QSPI_WRITE_DISABLE_CMD) != QSPI_OK))
+        {
+            return QSPI_ERROR;
+        }
+        written += chunk;
+        address += chunk;
+    }
+
+    *w_count = written;
+    return QSPI_OK;
+}
+
+/**
+ * @brief Read data in indirect mode from QSPI flash
+ */
+#if QSPI_ENABLE_INT_MODE
+int32_t qspi_read_data(uint32_t size, uint8_t *data, uint32_t *count)
+{
+    uint32_t r_count = 0;
+    uint32_t *r_data = (uint32_t *)data;
+    uint32_t r_fill_lvl;
+    volatile uint32_t *src_word = (uint32_t *)QSPI_DATA_BASE;
+    volatile uint8_t *src_byte = (uint8_t *)QSPI_DATA_BASE;
+    uint8_t *r_data_byte = (uint8_t *)data;
+    uint32_t r_bytes;
+
+    if (src_word == NULL)
+    {
+        return QSPI_ERROR;
+    }
+    if (size >= sizeof(uint32_t))
+    {
+        r_fill_lvl = ((qspi_get_sramfill() >> QSPI_SRAMFILL_RD_STATUS_POS) &
+                QSPI_SRAMFILL_RD_STATUS_MASK);
+        if (r_fill_lvl > 512U)
+        {
+            r_fill_lvl = 512U;
+        }
+        r_bytes = r_fill_lvl < (size / (sizeof(uint32_t))) ? r_fill_lvl: (size /
+                (sizeof(uint32_t)));
+        for (uint32_t i = 0; i < r_bytes; i++)
+        {
+            *r_data = *src_word;
+            r_data++;
+        }
+        r_count = (r_bytes * (sizeof(uint32_t)));
+        r_data_byte = (uint8_t *)r_data;
+        if (r_data_byte == NULL)
+        {
+            return QSPI_ERROR;
+        }
+        size -= r_count;
+    }
+    if (size < 4U)
+    {
+        r_fill_lvl = ((qspi_get_sramfill() >> QSPI_SRAMFILL_RD_STATUS_POS) &
+                QSPI_SRAMFILL_RD_STATUS_MASK);
+        if (r_fill_lvl > 512U)
+        {
+            r_fill_lvl = 512U;
+        }
+        r_bytes = (r_fill_lvl * (sizeof(uint32_t))) < size ? (r_fill_lvl *
+                (sizeof(uint32_t))): size;
+        for (uint32_t i = 0; i < r_bytes; i++)
+        {
+            *r_data_byte = *src_byte;
+            r_data_byte++;
+        }
+        r_count += r_bytes;
+    }
+    *count = r_count;
+    return QSPI_OK;
+}
+
+/**
+ * @brief Read data indirectly form QSPI flash(used in ISR)
+ */
+int32_t qspi_read_indirect(uint32_t address, uint8_t *data, uint32_t size,
+        uint32_t *r_count)
+{
+    uint32_t bank_addr, bank_offset;
+    uint32_t int_status;
+    uint32_t sram_partition;
+    int32_t ret = QSPI_OK;
+
+    bank_addr = ((address & QSPI_BANK_ADDR_OFFSET) >> QSPI_BANK_ADDR_POS);
+
+    /*New bank means new transfer*/
+    size = size < QSPI_BANK_SIZE ? size: QSPI_BANK_SIZE;
+    bank_offset = address & (QSPI_BANK_SIZE - 1U);
+    ret = qspi_select_bank(&bank_addr);
+    if (ret != QSPI_OK)
+    {
+        return QSPI_ERROR;
+    }
+    qspi_set_indrdstaddr(bank_offset);
+    qspi_set_indrdcnt(size);
+
+    int_status = qspi_get_int_status();
+    qspi_set_int_status(int_status);
+    sram_partition = ((qspi_reg_get_data((uint32_t)QSPI_SRAMPART)) &
+            QSPI_SRAM_RD_CAP_MASK);
+
+    if ((size / 4U) > sram_partition)
+    {
+        qspi_set_indrdwater((sram_partition * 4U));
+    }
+    else
+    {
+        qspi_set_indrdwater(size);
+    }
+    qspi_start_indrd();
+    ret = qspi_read_data(size, data, r_count);
+    if (ret != QSPI_OK)
+    {
+        return QSPI_ERROR;
+    }
+    return ret;
+}
+#endif
+
+/**
+ * @brief Read data indirectly form QSPI flash(to be not used in ISR)
+ */
+int32_t qspi_bank_read_indirect(uint32_t bank_offset, uint8_t *data, uint32_t
+        size, uint32_t *rd_count)
+{
+
+    qspi_set_indrdstaddr(bank_offset);
+    qspi_set_indrdcnt(size);
+#if QSPI_ENABLE_INT_MODE
+    uint32_t int_status = qspi_get_int_status();
+    int32_t ret = QSPI_OK;
+    qspi_set_int_status(int_status);
+
+    uint32_t sram_partition = ((qspi_reg_get_data(
+            (uint32_t)QSPI_SRAMPART)) & QSPI_SRAM_RD_CAP_MASK);
+
+    if ((size / 4U) > sram_partition)
+    {
+        qspi_set_indrdwater((sram_partition * 4U));
+    }
+    else
+    {
+        qspi_set_indrdwater(size);
+    }
+
+#endif
+    qspi_start_indrd();
+#if QSPI_ENABLE_INT_MODE
+    ret = qspi_read_data(size, data, rd_count);
+    if (ret != QSPI_OK)
+    {
+        return QSPI_ERROR;
+    }
+    return QSPI_OK;
+#else
+    (void)rd_count;
+    uint32_t numr_byte = size % 4;
+    uint32_t numr_word = size / 4;
+    uint32_t r_count = 0;
+    uint32_t *r_data = (uint32_t *)data;
+    volatile uint32_t *src_word = (uint32_t *)QSPI_DATA_BASE;
+    if (src_word == NULL)
+    {
+        return QSPI_ERROR;
+    }
+    uint32_t r_fill_lvl;
+    while (r_count < size)
+    {
+        do
+        {
+            r_fill_lvl = ((qspi_get_sramfill() >> QSPI_SRAMFILL_RD_STATUS_POS) &
+                    QSPI_SRAMFILL_RD_STATUS_MASK);
+            r_data = (uint32_t *)(data + r_count);
+
+            for (uint32_t i = 0; i < r_fill_lvl; ++i)
+            {
+                if (numr_word > 0)
+                {
+                    *r_data++ = *src_word;
+                    numr_word--;
+                }
+                else
+                {
+                    uint32_t temp = *src_word;
+                    memcpy(r_data, &temp, numr_byte);
+                }
+            }
+            r_count += r_fill_lvl * sizeof(uint32_t);
+        } while(r_fill_lvl > 0);
+    }
+    if (r_count != size)
+    {
+        return QSPI_ERROR;
+    }
+    return QSPI_OK;
+#endif
+}
+
+/**
+ * @brief Read directly from QSPI flash
+ */
+int32_t qspi_indirect_read(uint32_t address, uint8_t *buffer, uint32_t size,
+        uint32_t *r_count)
+{
+    uint32_t read = 0U;
+
+    if ((buffer == NULL) || (r_count == NULL) || (size == 0U))
+    {
+        return QSPI_ERROR;
+    }
+
+    while (read < size)
+    {
+        uint32_t bank_offset = address & (QSPI_BANK_SIZE - 1U);
+        uint32_t chunk = size - read;
+        uint32_t bank_remaining = QSPI_BANK_SIZE - bank_offset;
+
+        if (chunk > XSPI_READ_CHUNK_SIZE)
+        {
+            chunk = XSPI_READ_CHUNK_SIZE;
+        }
+        if (chunk > bank_remaining)
+        {
+            chunk = bank_remaining;
+        }
+
+        if (qspi_xspi_transfer(XSPI_READ_4B_CMD, address, 4U, 0U,
+            &buffer[read], chunk, true) != 0)
+        {
+            return QSPI_ERROR;
+        }
+        read += chunk;
+        address += chunk;
+    }
+
+    *r_count = read;
+    return QSPI_OK;
+}
+
+/**
+ * @brief Deinitialize QSPI interface
+ */
+int32_t qspi_deinit(void)
+{
+    return qspi_is_busy() == 0U ? QSPI_OK : QSPI_BUSY;
+}
+#else
 /*
  * SPDX-FileCopyrightText: Copyright (C) 2025 Altera Corporation
  *
@@ -997,3 +1715,4 @@ int32_t qspi_deinit(void)
     }
     return QSPI_OK;
 }
+#endif

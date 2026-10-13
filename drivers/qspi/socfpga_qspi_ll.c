@@ -13,6 +13,394 @@
 #include "socfpga_qspi_reg.h"
 #include "socfpga_qspi_ll.h"
 
+#ifdef AGILEX72
+#include "FreeRTOS.h"
+#include "socfpga_interrupt.h"
+#include "socfpga_interrupt_priority.h"
+#include "osal_log.h"
+
+#define XSPI_CMD_REG0                 0x0000U
+#define XSPI_CMD_STATUS               0x0044U
+#define XSPI_CTRL_STATUS_OFFSET       0x0100U
+#define XSPI_INTR_STATUS              0x0110U
+#define XSPI_INTR_ENABLE              0x0114U
+#define XSPI_CTRL_CONFIG              0x0230U
+#define XSPI_SDMA_SIZE                0x0240U
+#define XSPI_SDMA_TRD_INFO            0x0244U
+#define XSPI_CTRL_VERSION             0x0F00U
+
+#define XSPI_CTRL_BUSY                (1U << 7U)
+#define XSPI_INTR_STIG_DONE            (1U << 23U)
+#define XSPI_INTR_SDMA_ERROR           (1U << 22U)
+#define XSPI_INTR_SDMA_TRIGGER         (1U << 21U)
+#define XSPI_INTR_GLOBAL_ENABLE        (1U << 31U)
+#define XSPI_INTR_POLL_EVENTS          (XSPI_INTR_STIG_DONE | \
+        XSPI_INTR_SDMA_ERROR | XSPI_INTR_SDMA_TRIGGER)
+#define XSPI_SDMA_DIR_WRITE            (1U << 8U)
+#define XSPI_CMD_STATUS_COMPLETED      (1U << 15U)
+#define XSPI_CMD_STATUS_FAILED         (1U << 14U)
+#define XSPI_CMD_STIG_DONE_FLAG        (1U << 0U)
+#define XSPI_CMD_INSTR_TYPE_DATA       1U
+#define XSPI_CMD_INSTR_TYPE_DATA_SEQ   127U
+#define XSPI_CTRL_WORK_MODE_MASK       (3U << 5U)
+#define XSPI_CTRL_WORK_MODE_STIG       (1U << 5U)
+#define XSPI_MAGIC_NUMBER              0x6522U
+#define XSPI_TRANSFER_TIMEOUT_MS       5000U
+
+static bool xspi_initialized;
+static osal_semaphore_t xspi_irq_semaphore;
+static osal_semaphore_def_t xspi_irq_semaphore_mem;
+static volatile uint32_t xspi_irq_events;
+static volatile int32_t xspi_irq_error;
+static uint8_t *xspi_irq_buffer;
+static uint32_t xspi_irq_size;
+static bool xspi_irq_read;
+
+static uint32_t xspi_read(uint32_t offset)
+{
+    return RD_REG32(QSPI_CSR_BASE_ADDRESS + offset);
+}
+
+static void xspi_write(uint32_t offset, uint32_t value)
+{
+    WR_REG32(QSPI_CSR_BASE_ADDRESS + offset, value);
+}
+
+static int32_t xspi_wait_idle(void)
+{
+    for (uint32_t count = 0U; count < 1000000U; count++)
+    {
+        if ((xspi_read(XSPI_CTRL_STATUS_OFFSET) & XSPI_CTRL_BUSY) == 0U)
+        {
+            return 0;
+        }
+    }
+
+    ERROR("XSPI controller idle timeout");
+    return -1;
+}
+
+static int32_t xspi_wait_event(uint32_t event_mask)
+{
+    uint32_t timeout_count = XSPI_TRANSFER_TIMEOUT_MS;
+
+    while (timeout_count-- > 0U)
+    {
+        if (xspi_irq_error != 0)
+        {
+            ERROR("XSPI SDMA transaction failed");
+            return -1;
+        }
+        if ((xspi_irq_events & event_mask) == event_mask)
+        {
+            return 0;
+        }
+        (void)osal_semaphore_wait(xspi_irq_semaphore, 1U);
+    }
+
+    ERROR("XSPI event timeout, expected mask 0x%x", event_mask);
+    ERROR("XSPI snapshot: intr=0x%x ctrl=0x%x cmd=0x%x config=0x%x",
+            xspi_read(XSPI_INTR_STATUS), xspi_read(XSPI_CTRL_STATUS_OFFSET),
+            xspi_read(XSPI_CMD_STATUS), xspi_read(XSPI_CTRL_CONFIG));
+    ERROR("XSPI event enables=0x%x SDMA size=%u info=0x%x",
+            xspi_read(XSPI_INTR_ENABLE), xspi_read(XSPI_SDMA_SIZE),
+            xspi_read(XSPI_SDMA_TRD_INFO));
+    return -1;
+}
+
+static int32_t xspi_check_command_status(void)
+{
+    uint32_t status = xspi_read(XSPI_CMD_STATUS);
+
+    if (((status & XSPI_CMD_STATUS_COMPLETED) == 0U) ||
+            ((status & XSPI_CMD_STATUS_FAILED) != 0U))
+    {
+        ERROR("XSPI command failed, status 0x%x", status);
+        return -1;
+    }
+    return 0;
+}
+
+static void xspi_trigger_command(const uint32_t command[6])
+{
+    xspi_write(0x0014U, command[5]);
+    xspi_write(0x0010U, command[4]);
+    xspi_write(0x000CU, command[3]);
+    xspi_write(0x0008U, command[2]);
+    xspi_write(0x0004U, command[1]);
+    xspi_write(XSPI_CMD_REG0, command[0]);
+}
+
+static void xspi_build_profile(uint32_t command[6], uint8_t opcode,
+        uint32_t address, uint8_t address_bytes, uint8_t dummy_bytes,
+        bool has_data)
+{
+    uint64_t wide_address = address;
+
+    memset(command, 0, sizeof(uint32_t) * 6U);
+    command[0] = has_data ? 0U : XSPI_CMD_STIG_DONE_FLAG;
+    command[1] = (has_data ? XSPI_CMD_INSTR_TYPE_DATA : 0U) |
+            ((uint32_t)(wide_address & 0xFFU) << 24U);
+    command[2] = (uint32_t)((wide_address >> 8U) & 0xFFU) |
+            ((uint32_t)((wide_address >> 16U) & 0xFFU) << 8U) |
+            ((uint32_t)((wide_address >> 24U) & 0xFFU) << 16U) |
+            ((uint32_t)((wide_address >> 32U) & 0xFFU) << 24U);
+    command[3] = (uint32_t)((wide_address >> 40U) & 0xFFU) |
+            ((uint32_t)opcode << 16U) |
+            (dummy_bytes != 0U ? (1U << 24U) : 0U) |
+            ((uint32_t)address_bytes << 28U);
+}
+
+static int32_t xspi_service_sdma(uint8_t *buffer, uint32_t size, bool read)
+{
+    uint32_t count;
+    uint32_t transferred;
+    uint32_t transfer_info;
+
+    transferred = xspi_read(XSPI_SDMA_SIZE);
+    transfer_info = xspi_read(XSPI_SDMA_TRD_INFO);
+    if ((transferred != size) ||
+            (((transfer_info & XSPI_SDMA_DIR_WRITE) != 0U) == read))
+    {
+        ERROR("XSPI SDMA mismatch: size %u/%u info 0x%x", transferred,
+                size, transfer_info);
+        return -1;
+    }
+
+    for (count = 0U; (count + sizeof(uint32_t)) <= size;
+            count += sizeof(uint32_t))
+    {
+        if (read)
+        {
+            uint32_t value = RD_REG32(QSPI_DATA_BASE + count);
+            (void)memcpy(&buffer[count], &value, sizeof(value));
+        }
+        else
+        {
+            uint32_t value;
+            (void)memcpy(&value, &buffer[count], sizeof(value));
+            WR_REG32(QSPI_DATA_BASE + count, value);
+        }
+    }
+
+    for (; count < size; count++)
+    {
+        volatile uint8_t *aperture =
+                (volatile uint8_t *)(uintptr_t)(QSPI_DATA_BASE + count);
+
+        if (read)
+        {
+            buffer[count] = *aperture;
+        }
+        else
+        {
+            *aperture = buffer[count];
+        }
+    }
+
+    return 0;
+}
+
+void qspi_xspi_isr(void *context)
+{
+    uint32_t status = xspi_read(XSPI_INTR_STATUS);
+    uint32_t handled = status & XSPI_INTR_POLL_EVENTS;
+
+    (void)context;
+    if (handled == 0U)
+    {
+        return;
+    }
+
+    if ((handled & XSPI_INTR_SDMA_ERROR) != 0U)
+    {
+        xspi_irq_error = -1;
+    }
+    if ((handled & XSPI_INTR_SDMA_TRIGGER) != 0U)
+    {
+        if ((xspi_irq_buffer == NULL) ||
+                (xspi_service_sdma(xspi_irq_buffer, xspi_irq_size,
+                xspi_irq_read) != 0))
+        {
+            xspi_irq_error = -1;
+        }
+        else
+        {
+            xspi_irq_events |= XSPI_INTR_SDMA_TRIGGER;
+        }
+    }
+    if ((handled & XSPI_INTR_STIG_DONE) != 0U)
+    {
+        xspi_irq_events |= XSPI_INTR_STIG_DONE;
+    }
+
+    xspi_write(XSPI_INTR_STATUS, handled);
+    (void)osal_semaphore_post(xspi_irq_semaphore);
+}
+
+int32_t qspi_xspi_init(void)
+{
+    uint32_t version;
+    uint32_t config;
+    uint32_t event_enable;
+    socfpga_interrupt_err_t interrupt_status;
+
+    if (xspi_initialized)
+    {
+        return 0;
+    }
+
+    version = xspi_read(XSPI_CTRL_VERSION);
+    if ((version >> 16U) != XSPI_MAGIC_NUMBER)
+    {
+        ERROR("Unexpected XSPI controller version 0x%x", version);
+        return -1;
+    }
+
+    config = xspi_read(XSPI_CTRL_CONFIG);
+    config = (config & ~XSPI_CTRL_WORK_MODE_MASK) | XSPI_CTRL_WORK_MODE_STIG;
+    xspi_write(XSPI_CTRL_CONFIG, config);
+    if (xspi_wait_idle() != 0)
+    {
+        return -1;
+    }
+
+    xspi_irq_semaphore = osal_semaphore_create(&xspi_irq_semaphore_mem);
+    if (xspi_irq_semaphore == NULL)
+    {
+        ERROR("XSPI interrupt semaphore creation failed");
+        return -1;
+    }
+    interrupt_status = interrupt_register_isr(HPS_XSPI_INTR, qspi_xspi_isr,
+            NULL);
+    if (interrupt_status != ERR_OK)
+    {
+        ERROR("XSPI interrupt registration failed: %d", interrupt_status);
+        return -1;
+    }
+    interrupt_status = interrupt_enable(HPS_XSPI_INTR,
+            GIC_INTERRUPT_PRIORITY_QSPI);
+    if (interrupt_status != ERR_OK)
+    {
+        ERROR("XSPI interrupt enable failed: %d", interrupt_status);
+        return -1;
+    }
+
+    event_enable = xspi_read(XSPI_INTR_ENABLE);
+    event_enable |= XSPI_INTR_POLL_EVENTS | XSPI_INTR_GLOBAL_ENABLE;
+    xspi_write(XSPI_INTR_ENABLE, event_enable);
+    xspi_initialized = true;
+    return 0;
+}
+
+int32_t qspi_xspi_transfer(uint8_t opcode, uint32_t address,
+        uint8_t address_bytes, uint8_t dummy_bytes, uint8_t *buffer,
+        uint32_t size, bool read)
+{
+    uint32_t command[6];
+    uint32_t status;
+
+    if (((size != 0U) && (buffer == NULL)) || (address_bytes > 6U) ||
+            (dummy_bytes > 7U) || (size > 0xFFFFU))
+    {
+        return -1;
+    }
+    if (!xspi_initialized && (qspi_xspi_init() != 0))
+    {
+        return -1;
+    }
+    if (xspi_wait_idle() != 0)
+    {
+        return -1;
+    }
+
+    status = xspi_read(XSPI_INTR_STATUS);
+    if (status != 0U)
+    {
+        xspi_write(XSPI_INTR_STATUS, status & XSPI_INTR_POLL_EVENTS);
+    }
+    while (osal_semaphore_wait(xspi_irq_semaphore, 0U))
+    {
+    }
+    xspi_irq_events = 0U;
+    xspi_irq_error = 0;
+    xspi_irq_buffer = buffer;
+    xspi_irq_size = size;
+    xspi_irq_read = read;
+
+    xspi_build_profile(command, opcode, address, address_bytes, dummy_bytes,
+            size != 0U);
+    xspi_trigger_command(command);
+
+    if (size != 0U)
+    {
+        if (dummy_bytes != 0U)
+        {
+            dummy_bytes--;
+        }
+        memset(command, 0, sizeof(command));
+        command[0] = XSPI_CMD_STIG_DONE_FLAG;
+        command[1] = XSPI_CMD_INSTR_TYPE_DATA_SEQ;
+        command[2] = (size & 0xFFFFU) << 16U;
+        command[3] = ((size >> 16U) & 0xFFFFU) |
+                ((uint32_t)dummy_bytes * 8U << 20U);
+        command[4] = read ? 0U : (1U << 4U);
+        xspi_trigger_command(command);
+
+        if (xspi_wait_event(XSPI_INTR_SDMA_TRIGGER) != 0)
+        {
+            xspi_irq_buffer = NULL;
+            return -1;
+        }
+    }
+
+    if (xspi_wait_event(XSPI_INTR_STIG_DONE) != 0)
+    {
+        xspi_irq_buffer = NULL;
+        return -1;
+    }
+    int32_t result = xspi_check_command_status();
+    xspi_irq_buffer = NULL;
+    return result;
+}
+
+/**
+ * @brief Check whether the flash device is busy.
+ *
+ * @param NONE
+ *
+ * @return 0 if the device is idle.
+ * @return 1 if the device is busy.
+ */
+uint32_t qspi_is_busy(void)
+{
+    uint32_t count = 0U;
+    uint32_t ctrl_status;
+    /* Check the busy status for
+     * some iterartions as this a
+     * retimed signal
+     */
+    while (count < 1000U)
+    {
+        ctrl_status = RD_REG32(XSPI_CTRL_STATUS);
+        if ((ctrl_status & XSPI_CTRL_BUSY_MASK) == 0U)
+        {
+            /* Idle mode */
+            return 0U;
+        }
+        count++;
+    }
+    return 1U;
+}
+
+/**
+ * @brief Disable the QSPI controller.
+ *
+ * @param NONE
+ *
+ * @return NONE
+ */
+#else
 /**
  * @brief Check whether the flash device is busy.
  *
@@ -53,6 +441,7 @@ uint32_t qspi_is_busy(void)
  *
  * @return NONE
  */
+#endif
 void qspi_disable(void)
 {
     uint32_t cfg = RD_REG32(QSPI_CFG);

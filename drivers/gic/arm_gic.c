@@ -37,6 +37,18 @@ static struct gic_v3_rdist_if *gic_rdist;
 
 static uint32_t gic_max_rd = 0U;
 
+static struct gic_v3_rdist_if *gic_get_redist(uint32_t index)
+{
+#ifdef AGILEX72
+    uintptr_t address = (uintptr_t)gic_rdist +
+            ((uintptr_t)index * REGISTER_SOCFPGA_RD_STRIDE);
+
+    return (struct gic_v3_rdist_if *)address;
+#else
+    return &gic_rdist[index];
+#endif
+}
+
 /*
  * @func gic_enable_gic
  * @brief Function to enable the GIC and configure the base address of GIC controller
@@ -57,7 +69,7 @@ int32_t gic_enable_gic(void)
     for (index = 0U; index < (uint32_t)GIC_MAX_REDISTRIBUTORS; index++)
     {
         gic_max_rd = index;
-        if ((gic_rdist[index].lpis.GICR_TYPER[0] & (1U << 4U)) != 0U)
+        if ((gic_get_redist(index)->lpis.GICR_TYPER[0] & (1U << 4U)) != 0U)
         {
             break;
         }
@@ -92,7 +104,7 @@ int32_t gic_get_redist_id(uint32_t affinity)
 
     do
     {
-        if (gic_rdist[index].lpis.GICR_TYPER[1] == affinity)
+        if (gic_get_redist((uint32_t)index)->lpis.GICR_TYPER[1] == affinity)
         {
             return index;
         }
@@ -120,15 +132,15 @@ int32_t gic_wakeup_redist(uint32_t rd)
     }
 
     /* Tell the Redistributor to wake-up by clearing ProcessorSleep bit */
-    tmp = gic_rdist[rd].lpis.GICR_WAKER;
+    tmp = gic_get_redist(rd)->lpis.GICR_WAKER;
     tmp = tmp & ~0x2U;
-    gic_rdist[rd].lpis.GICR_WAKER = tmp;
+    gic_get_redist(rd)->lpis.GICR_WAKER = tmp;
 
 
     /* Poll ChildrenAsleep bit until Redistributor wakes */
     do
     {
-        tmp = gic_rdist[rd].lpis.GICR_WAKER;
+        tmp = gic_get_redist(rd)->lpis.GICR_WAKER;
     } while ((tmp & 0x4U) != 0U);
 
     return INTERRUPT_RETURN_SUCCESS;
@@ -195,7 +207,8 @@ int32_t gic_set_int_priority(uint32_t id, uint32_t rd, uint8_t priority)
             return INTERRUPT_RETURN_INVALID_RDIST;
         }
         /* SGI or PPI */
-        gic_rdist[rd].sgis.GICR_IPRIORITYR[id] = (uint8_t)INTERRUPT_MAKE_PRIORITY(priority);
+        gic_get_redist(rd)->sgis.GICR_IPRIORITYR[id] =
+            (uint8_t)INTERRUPT_MAKE_PRIORITY(priority);
     }
     else if (id < 1020U)
     {
@@ -256,8 +269,8 @@ int32_t gic_set_int_group(uint32_t id, uint32_t rd, uint32_t security)
         id = 1U << id;
 
         /* Read current values */
-        group = gic_rdist[rd].sgis.GICR_IGROUPR0;
-        mod = gic_rdist[rd].sgis.GICR_IGRPMODR0;
+        group = gic_get_redist(rd)->sgis.GICR_IGROUPR0;
+        mod = gic_get_redist(rd)->sgis.GICR_IGRPMODR0;
 
         /* Update required bits */
         switch (security)
@@ -287,8 +300,8 @@ int32_t gic_set_int_group(uint32_t id, uint32_t rd, uint32_t security)
         }
 
         /* Write modified version back */
-        gic_rdist[rd].sgis.GICR_IGROUPR0 = group;
-        gic_rdist[rd].sgis.GICR_IGRPMODR0 = mod;
+        gic_get_redist(rd)->sgis.GICR_IGROUPR0 = group;
+        gic_get_redist(rd)->sgis.GICR_IGRPMODR0 = mod;
     }
     else if (id < 1020U)
     {
@@ -423,9 +436,9 @@ int32_t gic_enable_int(uint32_t id, uint32_t rd)
              * Clearing any SGIs used to yield the core, as enabling
              * the interrupt may cause it to run a task prematurely
              */
-            gic_rdist[rd].sgis.GICR_ICPENDR0 |= (1U << id);
+            gic_get_redist(rd)->sgis.GICR_ICPENDR0 |= (1U << id);
         }
-        gic_rdist[rd].sgis.GICR_ISENABLER0 = (1U << id);
+        gic_get_redist(rd)->sgis.GICR_ISENABLER0 = (1U << id);
     }
     else if (id < 1020U)
     {
@@ -474,7 +487,7 @@ int32_t gic_disable_int(uint32_t id, uint32_t rd)
         id = id & 0x1fU;    /* ... and which bit within the register */
         id = 1U << id;      /* Move a '1' into the correct bit position */
 
-        gic_rdist[rd].sgis.GICR_ICENABLER0 = id;
+        gic_get_redist(rd)->sgis.GICR_ICENABLER0 = id;
     }
     else if (id < 1020U)
     {
@@ -525,7 +538,8 @@ int32_t gic_set_int_type(uint32_t id, uint32_t rd, uint32_t type)
         }
         else
         {
-            gic_rdist[rd].sgis.GICR_ICFGR[1] = (type & 0x3U) << ((id - 16U) << 1U);
+                gic_get_redist(rd)->sgis.GICR_ICFGR[1] =
+                    (type & 0x3U) << ((id - 16U) << 1U);
         }
     }
     else if (id < 1020U)
@@ -575,7 +589,7 @@ int32_t gic_clear_int_pending(uint32_t id, uint32_t rd)
             return 1;
         }
 
-        gic_rdist[rd].sgis.GICR_ICPENDR0 |= (1U << id);
+        gic_get_redist(rd)->sgis.GICR_ICPENDR0 |= (1U << id);
     }
     else if (id < 1020U)
     {
@@ -626,7 +640,7 @@ int32_t gic_set_int_pending(uint32_t id, uint32_t rd)
         id = id & 0x1fU;    /* Find which bit within the register */
         id = 1U << id;      /* Move a '1' into the correct bit position */
 
-        gic_rdist[rd].sgis.GICR_ISPENDR0 |= id;
+        gic_get_redist(rd)->sgis.GICR_ISPENDR0 |= id;
 
     }
     else if (id < 1020U)

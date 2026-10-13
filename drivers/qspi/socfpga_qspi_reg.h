@@ -14,9 +14,17 @@
 #define PAGE_SIZE                            256U
 
 /* QSPI Base Address */
+#ifdef AGILEX72
+#define QSPI_CSR_BASE_ADDRESS                0x09008000U
+#define QSPI_DATA_BASE                       0x04000000U
+#define QSPI_DATA_END                        0x05FFFFFFU
+#define XSPI_CTRL_STATUS                    (QSPI_CSR_BASE_ADDRESS + 0x0100U)
+#define XSPI_CTRL_BUSY_MASK                 (1U << 7U)
+#else
 #define QSPI_CSR_BASE_ADDRESS                0x108D2000U
 #define QSPI_DATA_BASE                       0x10900000U
 #define QSPI_DATA_END                        0x109FFFFFU
+#endif
 
 /* QSPI Configuration Register */
 #define QSPI_CFG_OFFSET          0x0U

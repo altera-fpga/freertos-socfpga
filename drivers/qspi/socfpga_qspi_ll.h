@@ -11,6 +11,14 @@
 
 #include <stdint.h>
 
+#ifdef AGILEX72
+#include <stdbool.h>
+
+int32_t qspi_xspi_init(void);
+int32_t qspi_xspi_transfer(uint8_t opcode, uint32_t address,
+        uint8_t address_bytes, uint8_t dummy_bytes, uint8_t *buffer,
+        uint32_t size, bool read);
+#endif
 
 uint32_t qspi_is_busy(void);
 

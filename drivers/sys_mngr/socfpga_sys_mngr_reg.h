@@ -13,6 +13,18 @@
 
 #define SYS_MNGR_BASE_ADDR    0x0A968000
 
+/* High-Speed (HSP) System Manager — Agilex72/KM */
+#define SYS_MNGR_HS_BASE_ADDR    0x0D2B0000U
+
+/*
+ * KM HSP USB TBU stream registers (Simics hsp-sysmgr / SIMICSY-1380):
+ *   usb_tbu_stream_ctrl[0/1] @ 0x528 / 0x52C  (USB0 / USB31)
+ *   usb_tbu_stream_id[0/1]   @ 0x534 / 0x538  (USB0 / USB31)
+ */
+#define SYS_MNGR_HS_USB0_TBU_STREAM_CTRL     0x0528U
+#define SYS_MNGR_HS_USB31_TBU_STREAM_CTRL    0x052CU
+#define SYS_MNGR_HS_USB0_TBU_STREAM_ID       0x0534U
+#define SYS_MNGR_HS_USB31_TBU_STREAM_ID      0x0538U
 
 /* Silicon ID1 Register */
 #define SYS_MNGR_SILICONID1 \

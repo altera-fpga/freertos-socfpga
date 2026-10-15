@@ -159,6 +159,11 @@ void display_event_trbs(struct xhci_data *xhci);
 xhci_event_trb_t get_xhc_event(struct xhci_data *xhci_ptr);
 
 /*
+ * @brief true if Event Ring dequeue TRB Cycle matches Consumer Cycle State
+ */
+bool xhci_has_pending_event(struct xhci_data *xhci_ptr);
+
+/*
  * @brief  Get the xhci RH port  link speed
  * @param[in] rhport rh port id of the corresponding port
  */

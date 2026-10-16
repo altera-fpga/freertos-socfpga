@@ -46,6 +46,7 @@ int32_t gic_disable_int( uint32_t id, uint32_t rd );
 int32_t gic_set_int_type(uint32_t id, uint32_t rd, uint32_t type);
 int32_t gic_clear_int_pending(uint32_t id, uint32_t rd);
 int32_t gic_set_int_pending( uint32_t id, uint32_t rd );
+int32_t gic_set_spi_pending(uint32_t id);
 
 void gic_enable_interrupts(void);
 #endif /* __ARM_GIC_H__ */

@@ -16,6 +16,7 @@ typedef enum
     PLAT_AGILEX3 = 0,
     PLAT_AGILEX5_REVA,
     PLAT_AGILEX5_REVB,
+    PLAT_AGILEX72,
 } socfpga_variant_t;
 
 /*
@@ -23,7 +24,9 @@ typedef enum
  *
  * Policy:
  * - AGILEX3 builds always report PLAT_AGILEX3.
- * - Non-AGILEX3 builds report PLAT_AGILEX5_REVB.
+ * - AGILEX72 builds always report PLAT_AGILEX72.
+ * - Remaining (AGILEX5) builds report Agilex5 revision based on SYS_MNGR
+ *   scratch.
  */
 socfpga_variant_t socfpga_platform_get_variant(void);
 

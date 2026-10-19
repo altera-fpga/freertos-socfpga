@@ -164,12 +164,12 @@ export PATH=$AARCH64_TOOLCHAINPATH/arm-gnu-toolchain-14.3.rel1-x86_64-aarch64-no
 
 The following parameters can be specified during the CMake configuration stage:
 
-- **AGILEX5 vs. AGILEX3**<br>
-  Select the SOC to build app for, supported SOC's are AGILEX 5 and AGILEX 3
+- **AGILEX5 vs. AGILEX3 vs. AGILEX72**<br>
+  Select the SOC to build the app for. Supported values are AGILEX 5, AGILEX 3, and AGILEX 72 (KM)
   ```bash
-  -DSOC=[AGILEX5|AGILEX3]
+  -DSOC=[AGILEX5|AGILEX3|AGILEX72]
   ```
-  Build will default to Agilex 5 if not specified or an invalid option is selected
+  `make` defaults to AGILEX5 when `SOC` is omitted and prints a warning. An invalid value fails the build. `SOC=AGILEX72` selects the Cortex-A520 boot core; `SOC=AGILEX5` keeps A55 (or A76 when `CORE=A76` is set).
 
 - **Debug vs. Release**<br>
   By default, the build system compiles in **Release** mode. To build a debug version of the application, specify the option:

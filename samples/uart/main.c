@@ -63,7 +63,7 @@ void samples_main()
 void run_samples( void *arg )
 {
     (void) arg;
-    #ifdef UART_SAMPLE_ENABLE_DMA
+    #if UART_SAMPLE_ENABLE_DMA
     uart_dma_task();
     #else
     uart_task();

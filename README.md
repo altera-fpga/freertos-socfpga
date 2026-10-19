@@ -17,7 +17,7 @@ This repository includes a few other repositories as submodules.
    The interface layer and drivers are maintained in this SDK repository.
 
 3. **Arm Trusted Firmware for SoC FPGA**
-   [https://github.com/altera-fpga/arm-trusted-firmware.git](https://github.com/altera-fpga/arm-trusted-firmware.git)
+   [https://github.com/altera-innersource/applications.fpga.soc.arm-trusted-firmware-dev](https://github.com/altera-innersource/applications.fpga.soc.arm-trusted-firmware-dev)
    This is the bootloader used for booting FreeRTOS on SoC FPGA.
 
 4. **FCS Library**

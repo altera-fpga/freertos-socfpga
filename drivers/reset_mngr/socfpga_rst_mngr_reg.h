@@ -10,7 +10,11 @@
 #define __SOCFPGA_RST_MNGR_REG_H__
 
 #include <stdint.h>
+#ifdef AGILEX72
 #define RESET_MANAGER_BASE_ADDR    (0x09161000U)
+#else
+#define RESET_MANAGER_BASE_ADDR    (0x10D11000U)
+#endif
 
 #define  RSTMGR_GET_BASE_ADDR(p)    rstmgr_get_base_addr(p)
 #define  RSTMGR_GET_BIT_POS(p)      rstmgr_get_bit_pos(p)

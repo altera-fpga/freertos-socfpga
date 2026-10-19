@@ -37,10 +37,28 @@ set(DEFAULT_C_FLAGS_WARNINGS -Werror -Wall -Wextra -Wformat-security -Wformat -W
 if(CORE STREQUAL "A76")
     set(DEFAULT_C_FLAGS_PROCESSOR_TUNE -march=armv8-a+crc -mtune=cortex-a76 CACHE STRING "processor tuning build flags" FORCE)
     add_compile_definitions(configBOOT_CORE=2)
-else()
+elseif(CORE STREQUAL "A520")
     set(DEFAULT_C_FLAGS_PROCESSOR_TUNE -march=armv9-a+nosve -mcpu=cortex-a520+nosve CACHE STRING "processor tuning build flags" FORCE)
     add_compile_definitions(configBOOT_CORE=0)
+else()
+    set(DEFAULT_C_FLAGS_PROCESSOR_TUNE -march=armv8-a+crc -mtune=cortex-a55 CACHE STRING "processor tuning build flags" FORCE)
+    add_compile_definitions(configBOOT_CORE=0)
 endif()
+
+# Memory origins for lscript.ld, resolved via linker --defsym since MEMORY
+# ORIGIN values must be compile-time constants, not C/ASM macros.
+if(SOC STREQUAL "AGILEX72")
+    set(SOCFPGA_SRAM_RO_ORIGIN 0x80080000)
+    set(SOCFPGA_SRAM_ORIGIN    0x80180000)
+else()
+    set(SOCFPGA_SRAM_RO_ORIGIN 0x82000000)
+    set(SOCFPGA_SRAM_ORIGIN    0x82100000)
+endif()
+
+add_link_options(
+    -Wl,--defsym,SRAM_RO_ORIGIN=${SOCFPGA_SRAM_RO_ORIGIN}
+    -Wl,--defsym,SRAM_ORIGIN=${SOCFPGA_SRAM_ORIGIN}
+)
 
 set(DEFAULT_C_FLAGS_DEBUG -O0 -g3 -DGUEST ${DEFAULT_C_FLAGS_SECURITY} ${DEFAULT_C_FLAGS_WARNINGS} ${DEFAULT_C_FLAGS_CLEAN_CODE} ${DEFAULT_C_FLAGS_PROCESSOR_TUNE} -DCONFIG_FREERTOS_DROP_MISSED_TICKS_ON_DEBUG )
 

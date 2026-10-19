@@ -19,6 +19,8 @@ socfpga_variant_t socfpga_platform_get_variant(void)
 {
 #ifdef AGILEX3
     return PLAT_AGILEX3;
+#elif defined(AGILEX72)
+    return PLAT_AGILEX72;
 #else
     uint32_t reg_val = RD_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_BOOT_SCRATCH_POR1);
 

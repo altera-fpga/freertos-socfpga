@@ -11,10 +11,12 @@ _STACK_EL012 = ALIGN(_EL0_STACK_SIZE, 64) +
         ALIGN(_EL1_STACK_SIZE, 64) + ALIGN(_EL2_STACK_SIZE, 64);
 _STACK_MAX = _STACK_EL012 * _NUM_CORE;
 
+/* SRAM_RO_ORIGIN and SRAM_ORIGIN come from --defsym, set per SOC in
+ * tools/target_socfpga.cmake. */
 MEMORY
 {
-   SRAM_RO (rx): ORIGIN = 0x80080000, LENGTH = 0x100000
-   SRAM    (rw): ORIGIN = 0x80180000, LENGTH = 0x7DF00000
+   SRAM_RO (rx): ORIGIN = SRAM_RO_ORIGIN, LENGTH = 0x100000
+   SRAM    (rw): ORIGIN = SRAM_ORIGIN, LENGTH = 0x7DF00000
 }
 
 /* Specify the default entry point to the program */

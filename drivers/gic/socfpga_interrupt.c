@@ -12,10 +12,6 @@
 #include "arm_gic_reg.h"
 #include "osal_log.h"
 
-#define AGX5_DIST_BASE_ADDR    (0x07000000)
-#define AGX5_RD_BASE_ADDR      (0x07080000)
-
-
 #define SOCFPGA_DEFAULT_INTERRUPT_SPIN
 
 #define SOCFPGA_PPI_START    22

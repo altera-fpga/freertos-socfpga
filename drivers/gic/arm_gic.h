@@ -12,8 +12,13 @@
 
 #include <stdint.h>
 
+#ifdef AGILEX72
+#define REGISTER_SOCFPGA_DIST_BASE_ADDR      0x07000000U
+#define REGISTER_SOCFPGA_RD_BASE_ADDR        0x07080000U
+#else
 #define REGISTER_SOCFPGA_DIST_BASE_ADDR      0x1D000000U
 #define REGISTER_SOCFPGA_RD_BASE_ADDR        0x1D060000U
+#endif
 
 #define GICV3_GROUP0                        0U
 #define GICV3_GROUP1_SECURE                 1U

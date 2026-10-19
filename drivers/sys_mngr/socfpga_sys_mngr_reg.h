@@ -11,7 +11,11 @@
 #define __SOCFPGA_SYS_MNGR_REG_H__
 
 
+#ifdef AGILEX72
+#define SYS_MNGR_BASE_ADDR    0x0A968000
+#else
 #define SYS_MNGR_BASE_ADDR    0x10D12000
+#endif
 
 
 /* Silicon ID1 Register */

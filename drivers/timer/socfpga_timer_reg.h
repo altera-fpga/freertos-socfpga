@@ -10,10 +10,17 @@
 #define __SOCFPGA_TIMER_REG_H__
 
 /* Timer Instances Base Address */
+#ifdef AGILEX72
+#define SPTIMER0_BASE_ADDR                                  0x09062000U
+#define SPTIMER1_BASE_ADDR                                  0x09063000U
+#define OSC1_TIMER0_BASE_ADDR                               0x09064000U
+#define OSC1_TIMER1_BASE_ADDR                               0x09065000U
+#else
 #define SPTIMER0_BASE_ADDR                                  0x10C03000U
 #define SPTIMER1_BASE_ADDR                                  0x10C03100U
 #define OSC1_TIMER0_BASE_ADDR                               0x10D00000U
 #define OSC1_TIMER1_BASE_ADDR                               0x10D00100U
+#endif
 
 /* Timer1 Load Count Register */
 #define TIMER_TIMER1LOADCOUNT                               0x0000U

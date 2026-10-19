@@ -202,7 +202,11 @@ SwitchToEL1:
     mov x0, #0b00101
     msr spsr_el2, x0
 
+#ifdef AGILEX72
+    ldr x0, =0x3330000
+#else
     mov x0, #0x33ff
+#endif
     msr cptr_el2, x0
 
     /* Set the address to jump to after eret executes */
@@ -219,6 +223,9 @@ setupEL1:
     /* Trap floating point access only in case of standalone BSP */
     mrs x0, CPACR_EL1
     orr x0, x0, #(0x3 << 20)
+#ifdef AGILEX72
+    orr x0, x0, #(0x3 << 16)
+#endif
     msr CPACR_EL1, x0
     isb
 

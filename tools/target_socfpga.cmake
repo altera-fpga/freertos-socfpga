@@ -55,6 +55,16 @@ else()
     set(SOCFPGA_SRAM_ORIGIN    0x82100000)
 endif()
 
+# Samples include this file from their own CMake project, so the SOC macro
+# in the top-level CMakeLists.txt does not reach sample sources.
+if(SOC STREQUAL "AGILEX72")
+    add_compile_definitions(AGILEX72)
+elseif(SOC STREQUAL "AGILEX3")
+    add_compile_definitions(AGILEX3)
+elseif(SOC STREQUAL "AGILEX5")
+    add_compile_definitions(AGILEX5)
+endif()
+
 add_link_options(
     -Wl,--defsym,SRAM_RO_ORIGIN=${SOCFPGA_SRAM_RO_ORIGIN}
     -Wl,--defsym,SRAM_ORIGIN=${SOCFPGA_SRAM_ORIGIN}

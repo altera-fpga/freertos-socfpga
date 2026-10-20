@@ -1,4 +1,3 @@
-#ifdef AGILEX72
 /*
  * SPDX-FileCopyrightText: Copyright (C) 2025 Altera Corporation
  *
@@ -10,7 +9,7 @@
 #include "socfpga_flash.h"
 #include "socfpga_qspi.h"
 #include "socfpga_flash_adapter.h"
-
+#ifdef AGILEX72
 int parse_m25_q_parameters(void *phandle, struct sfdp_object *sfdp)
 {
         uint32_t density = 0U;
@@ -95,20 +94,7 @@ int parse_m25_q_parameters(void *phandle, struct sfdp_object *sfdp)
 
         return 0;
 }
-
 #else
-/*
- * SPDX-FileCopyrightText: Copyright (C) 2025 Altera Corporation
- *
- * SPDX-License-Identifier: MIT-0
- *
- * Adapter layer implementation for QSPI
- */
-
-#include "socfpga_flash.h"
-#include "socfpga_qspi.h"
-#include "socfpga_flash_adapter.h"
-
 int parse_m25_q_parameters(void *phandle, struct sfdp_object *sfdp)
 {
     int ret = 0;
@@ -181,5 +167,5 @@ int parse_m25_q_parameters(void *phandle, struct sfdp_object *sfdp)
 
     return ret;
 }
-
 #endif
+

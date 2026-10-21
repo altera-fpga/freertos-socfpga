@@ -45,6 +45,18 @@ else()
     add_compile_definitions(configBOOT_CORE=0)
 endif()
 
+# Make the SOC selection visible to the compiler here as well as in the
+# top-level CMakeLists.txt. Each sample is a standalone project that pulls
+# FreeRTOS in as a subproject, so definitions scoped to that subproject do not
+# reach the sample's own sources, which also need to know the target SOC.
+if(SOC STREQUAL "AGILEX5" OR SOC STREQUAL "AGILEX3" OR SOC STREQUAL "AGILEX27")
+    add_compile_definitions(${SOC})
+else()
+    message(FATAL_ERROR
+        "SOC must be set explicitly to AGILEX3, AGILEX5, or AGILEX27, "
+        "e.g. -DSOC=AGILEX27. Got: '${SOC}'")
+endif()
+
 # Memory origins for lscript.ld, resolved via linker --defsym since MEMORY
 # ORIGIN values must be compile-time constants, not C/ASM macros.
 if(SOC STREQUAL "AGILEX27")

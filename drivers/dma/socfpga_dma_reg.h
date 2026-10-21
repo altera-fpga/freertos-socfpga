@@ -9,8 +9,13 @@
 #ifndef __SOCFPGA_DMA_REG_H__
 #define __SOCFPGA_DMA_REG_H__
 
+#ifdef AGILEX27
 #define DMAC0_BASE_ADDR                           0x090B2000U
 #define DMAC1_BASE_ADDR                           0x090C2000U
+#else
+#define DMAC0_BASE_ADDR                           0x10DB0000U
+#define DMAC1_BASE_ADDR                           0x10DC0000U
+#endif
 
 #define DMAC_CHNL1_BASE_ADDR                      0x00000100U
 #define DMAC_CHNL2_BASE_ADDR                      0x00000200U

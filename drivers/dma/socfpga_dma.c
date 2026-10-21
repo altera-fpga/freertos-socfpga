@@ -45,6 +45,7 @@ static const uint32_t inst_base_addr[DMA_NUM_INSTANCE] =
     DMAC0_BASE_ADDR, DMAC1_BASE_ADDR
 };
 
+#ifdef AGILEX27
 static const uint32_t stream_ctrl_addr[DMA_NUM_INSTANCE] =
 {
     SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0,
@@ -61,6 +62,7 @@ static const uint32_t stream_id[DMA_NUM_INSTANCE] =
 {
     DMA0_STREAM_ID, DMA1_STREAM_ID
 };
+#endif
 
 static uint32_t ch_offset_addr[DMA_NUM_CHANNELS] =
 {
@@ -144,6 +146,8 @@ dma_handle_t dma_open(uint32_t instance, uint32_t ch)
             return NULL;
         }
     }
+#ifdef AGILEX27
+    /* KM DMA masters go through the TBU. Program the stream id before use. */
     WR_REG32(stream_id_addr[instance],
             (stream_id[instance] <<
             SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0_RMMUSID_REG_VAL_POS) |
@@ -152,6 +156,7 @@ dma_handle_t dma_open(uint32_t instance, uint32_t ch)
     WR_REG32(stream_ctrl_addr[instance],
             SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0_RSTREAMIDEN_REG_CTRL_MASK |
             SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0_WSTREAMIDEN_REG_CTRL_MASK);
+#endif
     phandle = &hdma_default[instance][ch];
     phandle->base_address = inst_base_addr[instance];
     phandle->ch_offset = inst_base_addr[instance] + ch_offset_addr[ch];

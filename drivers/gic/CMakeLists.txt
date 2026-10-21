@@ -5,6 +5,10 @@ target_sources(socfpga_drivers PRIVATE
     socfpga_interrupt.h
     )
 
-target_compile_definitions(socfpga_drivers PUBLIC GICV4)
+if(SOC STREQUAL "AGILEX27")
+    # Agilex27's GIC-700 is GICv4.1 capable, adding VLPI and reserved frames
+    # to each redistributor. Agilex5's GIC-500 is GICv3 only.
+    target_compile_definitions(socfpga_drivers PUBLIC GICV4)
+endif()
 
 target_include_directories(socfpga_drivers PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

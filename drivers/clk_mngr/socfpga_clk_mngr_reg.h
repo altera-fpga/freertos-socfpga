@@ -10,6 +10,7 @@
 #ifndef __SOCFPGA_CLK_MNGR_REG_H__
 #define __SOCFPGA_CLK_MNGR_REG_H__
 
+#ifdef AGILEX72
 #define CLK_MNGR_BASE_ADDR                           0x0915C000U
 #define CLK_MNGR_GPPLL0_BASE_ADDR                    0x0915E000U
 #define CLK_MNGR_GPPLL1_BASE_ADDR                    0x0915F000U
@@ -44,6 +45,9 @@
 #define AGILEX72_GPPLL_CR_C_MASK                     0xFFU
 #define AGILEX72_GPPLL_BYPASS_DIV_MASK               0x100U
 #define AGILEX72_GPPLL_FRACT_MASK                    0xFFFFFFU
+#else
+#define CLK_MNGR_BASE_ADDR                           0x10D10000U
+#endif
 
 /* Control Register */
 #define CLK_MNGR_CTRL                                0x0000U

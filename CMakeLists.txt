@@ -7,9 +7,10 @@ include(FetchContent)
 #check host setup
 include(${CMAKE_CURRENT_SOURCE_DIR}/tools/host_check.cmake)
 
-if(NOT(SOC STREQUAL "AGILEX3" OR SOC STREQUAL "AGILEX5"))
-    message(STATUS "Defaulting SOC to AGILEX5.")
-    set(SOC "AGILEX5" CACHE STRING "Choose the SOC." FORCE)
+if(NOT(SOC STREQUAL "AGILEX3" OR SOC STREQUAL "AGILEX5" OR SOC STREQUAL "AGILEX72"))
+    message(FATAL_ERROR
+        "SOC must be set explicitly to AGILEX3, AGILEX5, or AGILEX72, "
+        "e.g. -DSOC=AGILEX72. Got: '${SOC}'")
 endif()
 
 if(SOC STREQUAL "AGILEX5")
@@ -21,6 +22,9 @@ if(SOC STREQUAL "AGILEX5")
 elseif(SOC STREQUAL "AGILEX3")
     set(CORE "A55" CACHE STRING "Only A55 core." FORCE)
     add_compile_definitions(AGILEX3)
+elseif(SOC STREQUAL "AGILEX72")
+    set(CORE "A520" CACHE STRING "Only A520 core." FORCE)
+    add_compile_definitions(AGILEX72)
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/tools/target_socfpga.cmake)
@@ -72,6 +76,13 @@ add_custom_target(apply_smp_patch ALL
 )
 
 add_library(freertos_socfpga STATIC)
+if(SOC STREQUAL "AGILEX5")
+    target_compile_definitions(freertos_socfpga PUBLIC AGILEX5)
+elseif(SOC STREQUAL "AGILEX3")
+    target_compile_definitions(freertos_socfpga PUBLIC AGILEX3)
+elseif(SOC STREQUAL "AGILEX72")
+    target_compile_definitions(freertos_socfpga PUBLIC AGILEX72)
+endif()
 
 # Set compile options based on build type
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")

@@ -127,11 +127,12 @@ static uint32_t pclk_mngr_get_l3_main_free_clk(void)
     return l3_main_free_clk;
 }
 
+#ifdef AGILEX72
 /*
  * Agilex72 / KM parent reference rates (linux SoCDK DT defaults).
  * BOOT_SCRATCH_COLD1/2 override osc1 / f2s when ATF filled them.
  */
-#define AGILEX72_OSC1_HZ               100000000U
+#define AGILEX72_OSC1_HZ               200000000U
 #define AGILEX72_CB_INTOSC_DIV2_HZ     500000000U
 #define AGILEX72_CB_INTOSC_DIV10_HZ    (AGILEX72_CB_INTOSC_DIV2_HZ / 5U)
 #define AGILEX72_F2S_FREE_HZ           100000000U
@@ -140,6 +141,9 @@ static uint32_t pclk_mngr_get_l3_main_free_clk(void)
  * @brief GPPLL0 / free-clk / boot-clk parent rate (Hz)
  * @param src 0=osc1, 1=cb-intosc-div10 (PLL) or div2 (free/boot), 2=f2s
  * @param use_intosc_div10 true for GPPLL mux, false for free/boot mux
+ *
+ * Do not read BOOT_SCRATCH_COLD* here — that sysmgr window is unmapped on
+ * Simics. Use ATF golden defaults instead.
  */
 static uint32_t pclk_mngr_agilex72_parent_hz(uint32_t src, uint8_t use_intosc_div10)
 {
@@ -148,11 +152,7 @@ static uint32_t pclk_mngr_agilex72_parent_hz(uint32_t src, uint8_t use_intosc_di
     switch (src)
     {
         case 0U:
-            hz = RD_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_BOOT_SCRATCH_COLD1);
-            if (hz == 0U)
-            {
-                hz = AGILEX72_OSC1_HZ;
-            }
+            hz = AGILEX72_OSC1_HZ;
             break;
 
         case 1U:
@@ -161,11 +161,7 @@ static uint32_t pclk_mngr_agilex72_parent_hz(uint32_t src, uint8_t use_intosc_di
             break;
 
         case 2U:
-            hz = RD_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_BOOT_SCRATCH_COLD2);
-            if (hz == 0U)
-            {
-                hz = AGILEX72_F2S_FREE_HZ;
-            }
+            hz = AGILEX72_F2S_FREE_HZ;
             break;
 
         default:
@@ -319,6 +315,7 @@ static uint32_t pclk_mngr_agilex72_lsp_noc_free(void)
 
     return parent_hz / cnt;
 }
+#endif
 
 /**
  * @brief Read L4 SP clock (Agilex72 lsp_sp_clk)
@@ -328,33 +325,48 @@ static uint32_t pclk_mngr_agilex72_lsp_noc_free(void)
  */
 static uint32_t pclk_mngr_get_l4_sp_clk(void)
 {
-    uint32_t bypass;
-    uint32_t nocdiv;
-    uint32_t sp_div_exp;
-    uint32_t parent_hz;
-    uint32_t div;
+    #ifdef AGILEX72
+        uint32_t bypass;
+        uint32_t nocdiv;
+        uint32_t sp_div_exp;
+        uint32_t parent_hz;
+        uint32_t div;
 
-    bypass = RD_REG32(CLK_MNGR_BASE_ADDR + AGILEX72_CLKMGR_BYPASS);
-    if (((bypass >> AGILEX72_CLKMGR_LSP_SP_BYPASS_POS) & 1U) != 0U)
-    {
-        parent_hz = pclk_mngr_agilex72_boot_clk();
-    }
-    else
-    {
-        parent_hz = pclk_mngr_agilex72_lsp_noc_free();
-    }
+        bypass = RD_REG32(CLK_MNGR_BASE_ADDR + AGILEX72_CLKMGR_BYPASS);
+        if (((bypass >> AGILEX72_CLKMGR_LSP_SP_BYPASS_POS) & 1U) != 0U)
+        {
+            parent_hz = pclk_mngr_agilex72_boot_clk();
+        }
+        else
+        {
+            parent_hz = pclk_mngr_agilex72_lsp_noc_free();
+        }
 
-    if (parent_hz == 0U)
-    {
-        return 0U;
-    }
+        if (parent_hz == 0U)
+        {
+            return 0U;
+        }
 
-    nocdiv = RD_REG32(CLK_MNGR_BASE_ADDR + AGILEX72_CLKMGR_NOCDIV);
-    sp_div_exp = (nocdiv >> AGILEX72_CLKMGR_LSP_SP_DIV_POS) &
-            ((1U << AGILEX72_CLKMGR_LSP_SP_DIV_WIDTH) - 1U);
-    div = 1U << sp_div_exp;
+        nocdiv = RD_REG32(CLK_MNGR_BASE_ADDR + AGILEX72_CLKMGR_NOCDIV);
+        sp_div_exp = (nocdiv >> AGILEX72_CLKMGR_LSP_SP_DIV_POS) &
+                ((1U << AGILEX72_CLKMGR_LSP_SP_DIV_WIDTH) - 1U);
+        div = 1U << sp_div_exp;
 
-    return parent_hz / div;
+        return parent_hz / div;
+
+    #else
+        uint32_t l4_sp_clk, l4_sp_clk_div;
+        l4_sp_clk = pclk_mngr_get_l3_main_free_clk();
+        if (l4_sp_clk != 0U)
+        {
+            l4_sp_clk_div = RD_REG32(CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV);
+            l4_sp_clk_div = (l4_sp_clk_div & CLK_MNGR_NOCDIV_L4SPCLK_MASK) >>
+                    CLK_MNGR_NOCDIV_L4SPCLK_POS;
+            l4_sp_clk = l4_sp_clk >> l4_sp_clk_div;
+        }
+        return l4_sp_clk;
+    #endif
+
 }
 
 /**
@@ -386,7 +398,16 @@ static uint32_t pclk_mngr_get_i2c_clk(void)
  */
 static uint32_t pclk_mngr_get_l4_sys_free_clk(void)
 {
+#ifdef AGILEX72
+    /*
+     * Agilex72 lsp_sys_free is derived from the same lsp_noc tree as lsp_sp.
+     * MAINPLL NOCDIV math is Agilex5-only. KM ATF/model rate matches L4_SP
+     * (~125 MHz) for this consumer class.
+     */
+    return pclk_mngr_get_l4_sp_clk();
+#else
     uint32_t l4_sys_free_clk, l4_sys_free_clk_div;
+
     l4_sys_free_clk = pclk_mngr_get_l3_main_free_clk();
     if (l4_sys_free_clk != 0U)
     {
@@ -398,6 +419,7 @@ static uint32_t pclk_mngr_get_l4_sys_free_clk(void)
         l4_sys_free_clk = l4_sys_free_clk >> l4_sys_free_clk_div;
     }
     return l4_sys_free_clk;
+#endif
 }
 
 /**
@@ -409,11 +431,16 @@ static uint32_t pclk_mngr_get_wdt_clk(void)
 }
 
 /**
- * @brief Read Osc1 Timer clock
+ * @brief Read Osc1 / L4SYSTIMER clock
  */
 static uint32_t pclk_mngr_get_osc1_timer_clk(void)
 {
+#ifdef AGILEX72
+    /* KM L4SYSTIMER / osc1timer use lsp_sp (same as SP timers / UART). */
+    return pclk_mngr_get_l4_sp_clk();
+#else
     return pclk_mngr_get_l4_sys_free_clk();
+#endif
 }
 
 /**

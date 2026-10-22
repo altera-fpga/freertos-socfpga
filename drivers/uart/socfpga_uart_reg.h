@@ -9,7 +9,7 @@
 #ifndef __SOCFPGA_UART_REG_H__
 #define __SOCFPGA_UART_REG_H__
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 #define GET_UART_BASE_ADDRESS(instance)    ((uint32_t)(0x09038000U + \
     (instance * 0x100U)))
 #else

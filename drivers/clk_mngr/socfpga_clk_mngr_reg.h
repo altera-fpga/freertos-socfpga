@@ -17,34 +17,34 @@
 #define CLK_MNGR_GPPLL2_BASE_ADDR                    0x09160000U
 
 /*
- * Agilex72 / KM clkmgr + GPPLL0 offsets used for lsp_sp (L4_SP) rate math.
+ * Agilex27 / KM clkmgr + GPPLL0 offsets used for lsp_sp (L4_SP) rate math.
  */
-#define AGILEX72_CLKMGR_GPPLL0_SRC                   0x0160U
-#define AGILEX72_CLKMGR_LSPNOC_FREE_CTR              0x0108U
-#define AGILEX72_CLKMGR_NOCDIV                       0x010CU
-#define AGILEX72_CLKMGR_BYPASS                       0x00F0U
-#define AGILEX72_CLKMGR_LSP_SP_BYPASS_POS            9U
-#define AGILEX72_CLKMGR_LSP_SP_DIV_POS               6U
-#define AGILEX72_CLKMGR_LSP_SP_DIV_WIDTH             2U
-#define AGILEX72_CLKMGR_FREE_SRC_POS                 16U
-#define AGILEX72_CLKMGR_FREE_SRC_MASK                0x7U
-#define AGILEX72_CLKMGR_FREE_CNT_MASK                0x7FFU
-#define AGILEX72_CLKMGR_PLL_SRC_POS                  27U
-#define AGILEX72_CLKMGR_PLL_SRC_MASK                 0x3U
+#define AGILEX27_CLKMGR_GPPLL0_SRC                   0x0160U
+#define AGILEX27_CLKMGR_LSPNOC_FREE_CTR              0x0108U
+#define AGILEX27_CLKMGR_NOCDIV                       0x010CU
+#define AGILEX27_CLKMGR_BYPASS                       0x00F0U
+#define AGILEX27_CLKMGR_LSP_SP_BYPASS_POS            9U
+#define AGILEX27_CLKMGR_LSP_SP_DIV_POS               6U
+#define AGILEX27_CLKMGR_LSP_SP_DIV_WIDTH             2U
+#define AGILEX27_CLKMGR_FREE_SRC_POS                 16U
+#define AGILEX27_CLKMGR_FREE_SRC_MASK                0x7U
+#define AGILEX27_CLKMGR_FREE_CNT_MASK                0x7FFU
+#define AGILEX27_CLKMGR_PLL_SRC_POS                  27U
+#define AGILEX27_CLKMGR_PLL_SRC_MASK                 0x3U
 
-#define AGILEX72_GPPLL_RATE_REG                      0x0004U
-#define AGILEX72_GPPLL_FRACT_REG                     0x005CU
-#define AGILEX72_GPPLL_C1_REG                        0x0028U
-#define AGILEX72_GPPLL_C1_LO_SHIFT                   14U
-#define AGILEX72_GPPLL_C1_HI_SHIFT                   23U
-#define AGILEX72_GPPLL_CR_N_HI_MASK                  0xFFU
-#define AGILEX72_GPPLL_CR_N_LO_MASK                  0x1FE00U
-#define AGILEX72_GPPLL_CR_N_LO_SHIFT                 9U
-#define AGILEX72_GPPLL_CRHI_M_MASK                   0x1FF00000U
-#define AGILEX72_GPPLL_CRHI_M_SHIFT                  20U
-#define AGILEX72_GPPLL_CR_C_MASK                     0xFFU
-#define AGILEX72_GPPLL_BYPASS_DIV_MASK               0x100U
-#define AGILEX72_GPPLL_FRACT_MASK                    0xFFFFFFU
+#define AGILEX27_GPPLL_RATE_REG                      0x0004U
+#define AGILEX27_GPPLL_FRACT_REG                     0x005CU
+#define AGILEX27_GPPLL_C1_REG                        0x0028U
+#define AGILEX27_GPPLL_C1_LO_SHIFT                   14U
+#define AGILEX27_GPPLL_C1_HI_SHIFT                   23U
+#define AGILEX27_GPPLL_CR_N_HI_MASK                  0xFFU
+#define AGILEX27_GPPLL_CR_N_LO_MASK                  0x1FE00U
+#define AGILEX27_GPPLL_CR_N_LO_SHIFT                 9U
+#define AGILEX27_GPPLL_CRHI_M_MASK                   0x1FF00000U
+#define AGILEX27_GPPLL_CRHI_M_SHIFT                  20U
+#define AGILEX27_GPPLL_CR_C_MASK                     0xFFU
+#define AGILEX27_GPPLL_BYPASS_DIV_MASK               0x100U
+#define AGILEX27_GPPLL_FRACT_MASK                    0xFFFFFFU
 #else
 #define CLK_MNGR_BASE_ADDR                           0x10D10000U
 #endif

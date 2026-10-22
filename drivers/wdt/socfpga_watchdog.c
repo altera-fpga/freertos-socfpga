@@ -41,7 +41,7 @@ socfpga_hpu_interrupt_t get_intr_id(uint32_t instance);
 wdt_handle_t wdt_open(uint32_t instance)
 {
     wdt_handle_t handle;
-#ifndef AGILEX72
+#ifndef AGILEX27
     uint32_t clk_hz;
 #endif
     if (instance >= MAX_WATCHDOG_INSTANCES)
@@ -63,7 +63,7 @@ wdt_handle_t wdt_open(uint32_t instance)
     {
         handle->base_addr = GET_WDT_BASE_ADDRESS(instance);
         handle->is_open = 1;
-#ifdef AGILEX72
+#ifdef AGILEX27
         handle->clk_hz = WDT_CLOCK_HZ;
 #else
         /*Get the source clock value in Hz*/
@@ -265,7 +265,7 @@ void wdt_isr(void *handle)
 {
     wdt_handle_t hwdt = (wdt_handle_t)handle;
 
-#ifdef AGILEX72
+#ifdef AGILEX27
     (void)RD_REG32(hwdt->base_addr + WDT_EOI);
 #endif
 

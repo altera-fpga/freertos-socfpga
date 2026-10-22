@@ -9,7 +9,7 @@
 #ifndef _SOCFPGA_SMMU_REG_H_
 #define _SOCFPGA_SMMU_REG_H_
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 #define SMMU_BASE_ADDR                          0x0C100000
 #else
 #define SMMU_BASE_ADDR                          0x16000000

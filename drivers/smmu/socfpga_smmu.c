@@ -172,8 +172,8 @@ static void smmu_prepare_stream_table(uint8_t index)
     smmu_descriptors.stream_table[index].IMP_DEFINED_0 = 0xF;
     smmu_descriptors.stream_table[index].INSTCFG = 0x2;
 
-#ifdef AGILEX72
-    /* Agilex72 has no Agilex5 A0 SDM translation workaround or POR1 scratch register. */
+#ifdef AGILEX27
+    /* AGILEX27 has no Agilex5 A0 SDM translation workaround or POR1 scratch register. */
     smmu_descriptors.stream_table[index].Config = SMMU_BYPASS_MODE;
     smmu_descriptors.stream_table[index].S1ContextPtr =
             (uint64_t)&smmu_descriptors.context_desc_1tb >> 6;

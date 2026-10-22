@@ -566,7 +566,7 @@ EnableFPU:
     STR X0, [SP]
 
     MRS     X0, CPACR_EL1
-#ifdef AGILEX72
+#ifdef AGILEX27
     ORR     X0, X0, #(0x3 << 20)
     ORR     X0, X0, #(0x3 << 16)
 #else

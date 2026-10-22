@@ -11,9 +11,9 @@
 
 #define UART_POLL_TIMEOUT_COUNT    100000U
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /*
- * clk_mngr_get_clk() is not safe on Agilex72 Simics, so the UART input
+ * clk_mngr_get_clk() is not safe on AGILEX27 Simics, so the UART input
  * clock is a fixed value instead of a clock manager query.
  */
 #ifndef configUART_DEFAULT_INPUT_CLK_HZ
@@ -33,7 +33,7 @@
  */
 static void uart_enable_clock(uint32_t instance)
 {
-#ifdef AGILEX72
+#ifdef AGILEX27
     (void)instance;
 #else
     uint32_t val;
@@ -48,7 +48,7 @@ static void uart_enable_clock(uint32_t instance)
  */
 static void uart_disable_clock(uint32_t instance)
 {
-#ifdef AGILEX72
+#ifdef AGILEX27
     (void)instance;
 #else
     uint32_t val;
@@ -169,7 +169,7 @@ uint32_t uart_set_baud(uint32_t base_address, uint32_t baud)
     uint32_t val;
     uint32_t lcr_data;
 
-#ifdef AGILEX72
+#ifdef AGILEX27
     peri_clk = configUART_DEFAULT_INPUT_CLK_HZ;
 #else
     if (clk_mngr_get_clk(CLOCK_UART, &peri_clk) != 0)
@@ -309,7 +309,7 @@ uint32_t uart_get_baud(uint32_t base_address)
     lcr_var |= div_msb << 8U;
     lcr_var |= div_lsb;
 
-#ifdef AGILEX72
+#ifdef AGILEX27
     peri_clk = configUART_DEFAULT_INPUT_CLK_HZ;
     if (lcr_var != 0U)
     {

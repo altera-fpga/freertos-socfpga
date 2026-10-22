@@ -20,8 +20,8 @@ socfpga_variant_t socfpga_platform_get_variant(void)
 {
 #ifdef AGILEX3
     return PLAT_AGILEX3;
-#elif defined(AGILEX72)
-    return PLAT_AGILEX72;
+#elif defined(AGILEX27)
+    return PLAT_AGILEX27;
 #else
     /* Simics/KM: no BOOT_SCRATCH_POR1 in model */
     return PLAT_AGILEX5_REVB;

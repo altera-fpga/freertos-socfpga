@@ -15,15 +15,15 @@
 
 #define CLK_SUCCESS    0U
 #define CLK_ERROR      1U
-#ifdef AGILEX72
-#ifndef AGILEX72_OSC1_RATE_HZ
-#define AGILEX72_OSC1_RATE_HZ             100000000U
+#ifdef AGILEX27
+#ifndef AGILEX27_OSC1_RATE_HZ
+#define AGILEX27_OSC1_RATE_HZ             100000000U
 #endif
-#ifndef AGILEX72_INTOSC_DIV2_RATE_HZ
-#define AGILEX72_INTOSC_DIV2_RATE_HZ      500000000U
+#ifndef AGILEX27_INTOSC_DIV2_RATE_HZ
+#define AGILEX27_INTOSC_DIV2_RATE_HZ      500000000U
 #endif
-#ifndef AGILEX72_F2S_RATE_HZ
-#define AGILEX72_F2S_RATE_HZ              100000000U
+#ifndef AGILEX27_F2S_RATE_HZ
+#define AGILEX27_F2S_RATE_HZ              100000000U
 #endif
 #endif
 /**
@@ -227,7 +227,7 @@ static uint32_t pclk_mngr_get_qspi_clk(void)
 }
 
 
-#ifndef AGILEX72
+#ifndef AGILEX27
 /**
  * @brief Read L4 Main clock
  */
@@ -244,7 +244,7 @@ static uint32_t pclk_mngr_get_l4_main_clk(void)
  */
 static uint32_t pclk_mngr_get_sspi_clk(void)
 {
-#ifdef AGILEX72
+#ifdef AGILEX27
     uint32_t val;
     uint32_t source;
     uint32_t noc_div;
@@ -264,7 +264,7 @@ static uint32_t pclk_mngr_get_sspi_clk(void)
     {
         val = RD_REG32(CLK_MNGR_BASE_ADDR + 0x0004U);
         return ((val & (1U << 25U)) != 0U) ?
-                AGILEX72_INTOSC_DIV2_RATE_HZ : AGILEX72_OSC1_RATE_HZ;
+                AGILEX27_INTOSC_DIV2_RATE_HZ : AGILEX27_OSC1_RATE_HZ;
     }
 
     val = RD_REG32(CLK_MNGR_BASE_ADDR + 0x0108U);
@@ -275,11 +275,11 @@ static uint32_t pclk_mngr_get_sspi_clk(void)
         case 0U:
             break;
         case 1U:
-            return AGILEX72_OSC1_RATE_HZ / noc_div;
+            return AGILEX27_OSC1_RATE_HZ / noc_div;
         case 2U:
-            return AGILEX72_INTOSC_DIV2_RATE_HZ / noc_div;
+            return AGILEX27_INTOSC_DIV2_RATE_HZ / noc_div;
         case 3U:
-            return AGILEX72_F2S_RATE_HZ / noc_div;
+            return AGILEX27_F2S_RATE_HZ / noc_div;
         default:
             return 0U;
     }
@@ -289,13 +289,13 @@ static uint32_t pclk_mngr_get_sspi_clk(void)
     switch (source)
     {
         case 0U:
-            ref_rate = AGILEX72_OSC1_RATE_HZ;
+            ref_rate = AGILEX27_OSC1_RATE_HZ;
             break;
         case 1U:
-            ref_rate = AGILEX72_INTOSC_DIV2_RATE_HZ / 5U;
+            ref_rate = AGILEX27_INTOSC_DIV2_RATE_HZ / 5U;
             break;
         case 2U:
-            ref_rate = AGILEX72_F2S_RATE_HZ;
+            ref_rate = AGILEX27_F2S_RATE_HZ;
             break;
         default:
             return 0U;

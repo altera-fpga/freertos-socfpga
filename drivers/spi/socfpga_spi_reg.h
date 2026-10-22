@@ -9,7 +9,7 @@
 #ifndef __SOCFPGA_SPI_REG_H__
 #define __SOCFPGA_SPI_REG_H__
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 #include "socfpga_clk_mngr_reg.h"
 
 #define GET_BASE_ADDR_MASTER(instance)       ((uint32_t)(0x09090000U + \
@@ -22,7 +22,7 @@
     ((instance) * 0x1000U)))
 #define GET_BASE_ADDR(instance)              GET_BASE_ADDR_MASTER(instance)
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 #define CLK_SPI_GATE                                (CLK_MNGR_BASE_ADDR + 0x00D0U)
 #define CLK_SPIM0_SHIFT                             11U
 #define CLK_SPIM1_SHIFT                             12U

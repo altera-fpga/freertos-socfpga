@@ -99,13 +99,13 @@ Make supports following configuration
 
 - CORE=[A76/A55/A520]
 - BUILD_TYPE=[Release/Debug]
-- SOC=[AGILEX5/AGILEX3/AGILEX72]
+- SOC=[AGILEX5/AGILEX3/AGILEX27]
 
-`SOC` selects the platform. `AGILEX72` is the KM target and uses the A520 core; `AGILEX5` and `AGILEX3` keep the existing SM targets. Omitting `SOC` defaults to AGILEX5 and prints a warning. An invalid value fails the build.
+`SOC` selects the platform. `AGILEX27` is the KM target and uses the A520 core; `AGILEX5` and `AGILEX3` keep the existing SM targets. Omitting `SOC` defaults to AGILEX5 and prints a warning. An invalid value fails the build.
 ```bash
   cd $TOP_FOLDER/freertos-socfpga/
   make hello_world CORE=A55 BUILD_TYPE=Release SOC=AGILEX5
-  make hello_world BUILD_TYPE=Release SOC=AGILEX72
+  make hello_world BUILD_TYPE=Release SOC=AGILEX27
 ```
 The output(bin file) is:
 **$TOP_FOLDER/build/hello_world/freertos_hello_world.bin**

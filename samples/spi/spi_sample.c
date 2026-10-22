@@ -17,14 +17,14 @@
 #include "FreeRTOS.h"
 #include "FreeRTOSConfig.h"
 #include "task.h"
-#ifdef AGILEX72
+#ifdef AGILEX27
 #include "socfpga_console.h"
 #endif
 #include "socfpga_spi.h"
 #include "osal.h"
 #include "osal_log.h"
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @defgroup spi_sample SPI
  * @ingroup samples

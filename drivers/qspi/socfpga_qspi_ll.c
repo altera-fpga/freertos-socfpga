@@ -13,7 +13,7 @@
 #include "socfpga_qspi_reg.h"
 #include "socfpga_qspi_ll.h"
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 #include "FreeRTOS.h"
 #include "socfpga_interrupt.h"
 #include "socfpga_interrupt_priority.h"

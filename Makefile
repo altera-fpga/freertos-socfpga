@@ -63,7 +63,7 @@ RSU_TYPE ?= rsu_sdcard
 SOC ?= AGILEX5
 # Warn when SOC was not given on the command line or in the environment.
 ifeq ($(origin SOC),file)
-$(warning SOC not specified, defaulting to AGILEX5. Pass SOC=AGILEX5, SOC=AGILEX3 or SOC=AGILEX72 to select explicitly.)
+$(warning SOC not specified, defaulting to AGILEX5. Pass SOC=AGILEX5, SOC=AGILEX3 or SOC=AGILEX27 to select explicitly.)
 endif
 
 #SMP config

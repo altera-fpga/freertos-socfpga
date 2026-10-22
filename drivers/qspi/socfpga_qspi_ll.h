@@ -11,7 +11,7 @@
 
 #include <stdint.h>
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 #include <stdbool.h>
 
 int32_t qspi_xspi_init(void);

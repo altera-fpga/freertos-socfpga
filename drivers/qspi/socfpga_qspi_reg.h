@@ -14,7 +14,7 @@
 #define PAGE_SIZE                            256U
 
 /* QSPI Base Address */
-#ifdef AGILEX72
+#ifdef AGILEX27
 #define QSPI_CSR_BASE_ADDRESS                0x09008000U
 #define QSPI_DATA_BASE                       0x04000000U
 #define QSPI_DATA_END                        0x05FFFFFFU

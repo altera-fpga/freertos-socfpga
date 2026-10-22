@@ -13,7 +13,7 @@
 #include "socfpga_qspi_reg.h"
 #include "socfpga_qspi_ll.h"
 #include "socfpga_flash.h"
-#ifdef AGILEX72
+#ifdef AGILEX27
 #include "osal_log.h"
 
 #define XSPI_READ_CHUNK_SIZE  4096U
@@ -27,7 +27,7 @@ static uint32_t prev_bank_addr = 0x00;
 
 #define DEFAULT_REMAP_ADDR    0U
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Enable interrupt
  */
@@ -52,7 +52,7 @@ void qspi_enable_int(uint32_t type)
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Disable interrupt
  */
@@ -181,7 +181,7 @@ void qspi_isr(void *pparam){
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Initialize QSPI interface
  */
@@ -245,7 +245,7 @@ int32_t qspi_init(qspi_descriptor_t *qspi_handle)
 }
 #endif
 
-#ifndef AGILEX72
+#ifndef AGILEX27
 /**
  * @brief Enable flash command send
  */
@@ -271,7 +271,7 @@ static int32_t qspi_flash_cmd_helper(void)
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Enable flash command send
  */
@@ -305,7 +305,7 @@ int32_t qspi_send_flashcmd(uint32_t cmd)
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Read SFDP parametes from flash
  */
@@ -371,7 +371,7 @@ int32_t qspi_read_sfdp(uint32_t address, uint8_t size, uint32_t *data)
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Send flash write command
  */
@@ -416,7 +416,7 @@ int32_t qspi_send_flash_writecmd(uint8_t cmd, uint8_t numbytes, uint32_t *data)
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Send flash read command
  */
@@ -464,7 +464,7 @@ int32_t qspi_send_flash_readcmd(uint8_t cmd, uint8_t numbytes, uint32_t *data)
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Wait for flash erase or program
  */
@@ -549,7 +549,7 @@ int32_t qspi_wait_for_eraseand_program(void)
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Send command for QSPI sector erase
  */
@@ -630,7 +630,7 @@ int32_t qspi_erase(uint32_t address)
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Wait for QSPI erase and program
  */
@@ -671,7 +671,7 @@ int32_t qspi_write_finish(void)
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Select QPSI flash bank
  */
@@ -862,7 +862,7 @@ int32_t qspi_bank_write_indirect(uint32_t bank_offset, uint8_t *data, uint32_t
 #endif
 }
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Write indirectly to QSPI flash
  */
@@ -1031,7 +1031,7 @@ int32_t qspi_read_data(uint32_t size, uint8_t *data, uint32_t *count)
     return QSPI_OK;
 }
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Read data indirectly form QSPI flash(used in ISR)
  */
@@ -1210,7 +1210,7 @@ int32_t qspi_bank_read_indirect(uint32_t bank_offset, uint8_t *data, uint32_t
 #endif
 }
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Read directly from QSPI flash
  */
@@ -1311,7 +1311,7 @@ int32_t qspi_indirect_read(uint32_t address, uint8_t *buffer, uint32_t size,
 }
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 /**
  * @brief Deinitialize QSPI interface
  */

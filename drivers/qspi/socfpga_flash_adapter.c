@@ -9,7 +9,7 @@
 #include "socfpga_flash.h"
 #include "socfpga_qspi.h"
 #include "socfpga_flash_adapter.h"
-#ifdef AGILEX72
+#ifdef AGILEX27
 int parse_m25_q_parameters(void *phandle, struct sfdp_object *sfdp)
 {
         uint32_t density = 0U;

@@ -84,7 +84,7 @@ int qspi_task(void) {
 
     /*Initialise the flash driver*/
     flash_handle = flash_open(QSPI_DEV0);
-#ifdef AGILEX72
+#ifdef AGILEX27
     if (flash_handle == NULL)
     {
         ERROR("Flash initialization failed; stopping QSPI sample.");
@@ -129,7 +129,7 @@ int qspi_task(void) {
         return -1;
     }
     PRINT("Done.");
-#ifndef AGILEX72
+#ifndef AGILEX27
     cache_force_invalidate((void *)r_buf, sizeof(r_buf));
 #endif
 
@@ -140,7 +140,7 @@ int qspi_task(void) {
     }
     else
     {
-#ifdef AGILEX72
+#ifdef AGILEX27
         for (uint32_t offset = 0U; offset < TEST_DATA_SIZE; offset++)
         {
             if (r_buf[offset] != w_buf[offset])
@@ -158,7 +158,7 @@ int qspi_task(void) {
     }
     flash_close(flash_handle);
 
-#ifdef AGILEX72
+#ifdef AGILEX27
     if (status == FLASH_OK)
     {
         PRINT("QSPI Flash driver example completed");

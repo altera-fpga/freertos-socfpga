@@ -39,7 +39,7 @@ static uint32_t gic_max_rd = 0U;
 
 static struct gic_v3_rdist_if *gic_get_redist(uint32_t index)
 {
-#ifdef AGILEX72
+#ifdef AGILEX27
     uintptr_t address = (uintptr_t)gic_rdist +
             ((uintptr_t)index * REGISTER_SOCFPGA_RD_STRIDE);
 

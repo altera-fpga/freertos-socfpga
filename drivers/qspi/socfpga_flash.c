@@ -56,7 +56,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
-#ifdef AGILEX72
+#ifdef AGILEX27
 #include "FreeRTOS.h"
 #include "task.h"
 #endif
@@ -99,7 +99,7 @@ static struct flash_adapter *adapter_list[] =
     &m25q_adapter
     /*Add other adapters*/
 };
-#ifdef AGILEX72
+#ifdef AGILEX27
 #if QSPI_ENABLE_INT_MODE
 static void flash_async_transfer_task(void *argument)
 {
@@ -189,7 +189,7 @@ static int flash_start_async_transfer(flash_handle_t flash_handle,
 #endif
 #endif
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 static int flash_read_sfdp(flash_handle_t pflash)
 {
     uint32_t sfdp_header[2] = { 0U };
@@ -561,7 +561,7 @@ int flash_write_sync(flash_handle_t flash_handle, uint32_t address,
     return ret;
 }
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 #if QSPI_ENABLE_INT_MODE
 int flash_write_async(flash_handle_t flash_handle, uint32_t address,
         uint8_t *data, uint32_t size)
@@ -742,7 +742,7 @@ int flash_read_sync(flash_handle_t flash_handle, uint32_t address,
     return ret;
 }
 
-#ifdef AGILEX72
+#ifdef AGILEX27
 #if QSPI_ENABLE_INT_MODE
 int flash_read_async(flash_handle_t flash_handle, uint32_t address,
         uint8_t *buffer, uint32_t size)

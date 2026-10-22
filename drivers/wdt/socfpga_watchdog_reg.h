@@ -17,7 +17,7 @@
 /*Maximum watchdog instances*/
 #define MAX_WATCHDOG_INSTANCES                     5U
 
-/* Agilex72 lsp_sys_free_clk; assumed from the DTS dw-apb-timer clock-frequency */
+/* Agilex27 lsp_sys_free_clk; assumed from the DTS dw-apb-timer clock-frequency */
 #define WDT_CLOCK_HZ                               125000000U
 
 /*Reset Manager*/

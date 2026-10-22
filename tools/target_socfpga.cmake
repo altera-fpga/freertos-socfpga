@@ -47,10 +47,10 @@ endif()
 
 # Memory origins for lscript.ld, resolved via linker --defsym since MEMORY
 # ORIGIN values must be compile-time constants, not C/ASM macros.
-if(SOC STREQUAL "AGILEX72")
+if(SOC STREQUAL "AGILEX27")
     set(SOCFPGA_SRAM_RO_ORIGIN 0x80080000)
     set(SOCFPGA_SRAM_ORIGIN    0x80180000)
-    add_compile_definitions(AGILEX72)
+    add_compile_definitions(AGILEX27)
 elseif(SOC STREQUAL "AGILEX3")
     set(SOCFPGA_SRAM_RO_ORIGIN 0x82000000)
     set(SOCFPGA_SRAM_ORIGIN    0x82100000)

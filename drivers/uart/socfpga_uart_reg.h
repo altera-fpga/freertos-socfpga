@@ -9,12 +9,17 @@
 #ifndef __SOCFPGA_UART_REG_H__
 #define __SOCFPGA_UART_REG_H__
 
+#ifdef AGILEX27
 #define GET_UART_BASE_ADDRESS(instance)    ((uint32_t)(0x09038000U + \
     (instance * 0x100U)))
+#else
+#define GET_UART_BASE_ADDRESS(instance)    ((uint32_t)(0x10C02000U + \
+    (instance * 0x100U)))
 
-#define RST_MGR                                  0x09161000U
-#define RST_PERMOD                               (0x28U + RST_MGR)
-#define RST_SHIFT                                16U
+#define CLK_PERPLL                               0x10D1007CU
+#define CLK_PERPLL_EN                            (0x0U + CLK_PERPLL)
+#define CLK_EN_SHIFT                             20U
+#endif
 
 /* Receive Buffer Register */
 #define UART_RBR                                 0x0000U

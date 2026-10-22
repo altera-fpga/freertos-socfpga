@@ -167,7 +167,7 @@ typedef enum {
     USB1IRQ = 124, /*!< USB3.1 (DWC3/XHCI) Interrupt */
 
     /*MPFE interrupt*/
-    IO96B0_DBE_IRQ = 127, /*!< IO96B0 Double Bit Error Interrupt */
+    IO96B0_DBE_IRQ, /*!< IO96B0 ECC interrupt (correctable and uncorrectable) */
 
     /*SDMMC/NAND interrupts*/
     SDMMC_IRQ = 128, /*!< SDMMC Interrupt */
@@ -209,7 +209,7 @@ typedef enum {
     CLKMGR_IRQ, /*!< Clock Manager Interrupt */
 
     /*MPFE block interrupts*/
-    IO96B1DBE_IRQ, /*!< IO96B1 Double Bit Error Interrupt */
+    IO96B1DBE_IRQ, /*!< IO96B1 ECC interrupt (correctable and uncorrectable) */
 
     /*Watchdog 2/3 interrupts*/
     WDOG2IRQ = 157, /*!< Watchdog 2 Interrupt */
@@ -414,6 +414,16 @@ socfpga_interrupt_err_t interrupt_spi_enable(socfpga_hpu_interrupt_t id,
  * - ERR_SPI_ID if the interrupt ID is invalid
  */
 socfpga_interrupt_err_t interrupt_spi_disable(socfpga_hpu_interrupt_t id);
+
+/**
+ * @brief Mark a shared peripheral interrupt pending.
+ *
+ * @param[in] id Block interrupt ID.
+ * @return
+ * - ERR_OK on success
+ * - ERR_SPI_ID if the interrupt ID is invalid
+ */
+socfpga_interrupt_err_t interrupt_spi_set_pending(socfpga_hpu_interrupt_t id);
 
 /**
  * @brief Register an ISR for a specific interrupt ID.

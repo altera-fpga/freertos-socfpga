@@ -65,7 +65,7 @@ Download and install [Quartus]
 ## 2.4 Clone the ATF
 ```bash
   cd $TOP_FOLDER
-  git clone https://github.com/altera-fpga/arm-trusted-firmware.git -b socfpga_v2.14.0 arm-trusted-firmware
+  git clone https://github.com/altera-innersource/applications.fpga.soc.arm-trusted-firmware-dev.git -b socfpga_v2.15.0 arm-trusted-firmware
 ```
 ## 2.5 Clone the SoC FPGA FreeRTOS SDK repo
 ```bash
@@ -97,14 +97,15 @@ Here, we will focus on building the **hello_world** application. All the other a
 ## 3.1 Build the "hello world" application
 Make supports following configuration
 
-- CORE=[A76/A55]
+- CORE=[A76/A55/A520]
 - BUILD_TYPE=[Release/Debug]
-- SOC=[AGILEX5/AGILEX3]
+- SOC=[AGILEX5/AGILEX3/AGILEX27]
 
-Default config will be A55, Release and AGILEX5
+`SOC` selects the platform. `AGILEX27` is the KM target and uses the A520 core; `AGILEX5` and `AGILEX3` keep the existing SM targets. Omitting `SOC` defaults to AGILEX5 and prints a warning. An invalid value fails the build.
 ```bash
   cd $TOP_FOLDER/freertos-socfpga/
   make hello_world CORE=A55 BUILD_TYPE=Release SOC=AGILEX5
+  make hello_world BUILD_TYPE=Release SOC=AGILEX27
 ```
 The output(bin file) is:
 **$TOP_FOLDER/build/hello_world/freertos_hello_world.bin**
@@ -141,7 +142,7 @@ You need to have the SOF file for your design for the next step, We assume that 
 ```bash
   cd $TOP_FOLDER/qspi_bin
   cp $TOP_FOLDER/ghrd_a5ed065bb32ae6sr0.sof .
-  wget https://releases.rocketboards.org/2024.11/zephyr/agilex5/hps_zephyr/hello_world/qspi_boot/qspi_flash_image_agilex5_boot.pfg
+  cp $TOP_FOLDER/freertos-socfpga/tools/qspi_flash_image_agilex5_boot.pfg .
   quartus_pfg -c qspi_flash_image_agilex5_boot.pfg
 ```
 The following output files are generated from the above steps:
@@ -172,13 +173,7 @@ The following output files are generated from the above steps:
 - Create qspi jic to boot from SD card
 ```bash
   cd $TOP_FOLDER/sd_bin
-  wget https://releases.rocketboards.org/2024.11/zephyr/agilex5/hps_zephyr/hello_world/qspi_boot/qspi_flash_image_agilex5_boot.pfg
-  sed \
-    -e '/^[[:space:]]*<raw_files>/,/^[[:space:]]*<\/raw_files>/d' \
-    -e '/^[[:space:]]*<partition[^>]*id="fip"[^>]*\/>[[:space:]]*$/d' \
-    -e '/^[[:space:]]*<assignment[[:space:]]\+page="0"[[:space:]]\+partition_id="fip">/,/^[[:space:]]*<\/assignment>/d' \
-    qspi_flash_image_agilex5_boot.pfg > qspi_flash_image_agilex5_sdmmc.pfg
-
+  cp $TOP_FOLDER/freertos-socfpga/tools/qspi_flash_image_agilex5_sdmmc.pfg .
   cp $TOP_FOLDER/ghrd_a5ed065bb32ae6sr0.sof .
   quartus_pfg -c qspi_flash_image_agilex5_sdmmc.pfg
 
@@ -225,13 +220,7 @@ The following output files are generated from the above steps:
 ```bash
   cd $TOP_FOLDER/emmc_bin
   cp $TOP_FOLDER/ghrd_a5ed065bb32ae6sr0.sof .
-  wget https://releases.rocketboards.org/2024.11/zephyr/agilex5/hps_zephyr/hello_world/qspi_boot/qspi_flash_image_agilex5_boot.pfg
-  sed \
-    -e '/^[[:space:]]*<raw_files>/,/^[[:space:]]*<\/raw_files>/d' \
-    -e '/^[[:space:]]*<partition[^>]*id="fip"[^>]*\/>[[:space:]]*$/d' \
-    -e '/^[[:space:]]*<assignment[[:space:]]\+page="0"[[:space:]]\+partition_id="fip">/,/^[[:space:]]*<\/assignment>/d' \
-    qspi_flash_image_agilex5_boot.pfg > qspi_flash_image_agilex5_sdmmc.pfg
-
+  cp $TOP_FOLDER/freertos-socfpga/tools/qspi_flash_image_agilex5_sdmmc.pfg .
   quartus_pfg -c qspi_flash_image_agilex5_sdmmc.pfg
 
   #create core.rbf

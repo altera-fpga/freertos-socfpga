@@ -10,7 +10,11 @@
 #ifndef __SOCFPGA_CLK_MNGR_REG_H__
 #define __SOCFPGA_CLK_MNGR_REG_H__
 
+#ifdef AGILEX27
 #define CLK_MNGR_BASE_ADDR                           0x0915C000U
+#else
+#define CLK_MNGR_BASE_ADDR                           0x10D10000U
+#endif
 #define CLK_MNGR_GPPLL0_BASE_ADDR                    0x0915E000U
 #define CLK_MNGR_GPPLL1_BASE_ADDR                    0x0915F000U
 #define CLK_MNGR_GPPLL2_BASE_ADDR                    0x09160000U

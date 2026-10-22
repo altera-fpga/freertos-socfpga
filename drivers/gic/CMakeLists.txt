@@ -6,7 +6,7 @@ target_sources(socfpga_drivers PRIVATE
     )
 
 if(SOC STREQUAL "AGILEX27")
-    # AGILEX27's GIC-700 is GICv4.1 capable, adding VLPI and reserved frames
+    # Agilex27's GIC-700 is GICv4.1 capable, adding VLPI and reserved frames
     # to each redistributor. Agilex5's GIC-500 is GICv3 only.
     target_compile_definitions(socfpga_drivers PUBLIC GICV4)
 endif()

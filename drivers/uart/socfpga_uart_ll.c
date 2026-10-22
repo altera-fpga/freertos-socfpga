@@ -13,7 +13,7 @@
 
 #ifdef AGILEX27
 /*
- * clk_mngr_get_clk() is not safe on AGILEX27 Simics, so the UART input
+ * clk_mngr_get_clk() is not safe on Agilex27 Simics, so the UART input
  * clock is a fixed value instead of a clock manager query.
  */
 #ifndef configUART_DEFAULT_INPUT_CLK_HZ

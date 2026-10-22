@@ -79,7 +79,7 @@
 #define GPIO_PINS_PER_REG    (24U)     /*!< Number of GPIO pins having same base address . */
 #define GPIO_INSTANCE1       (0U)   /*!< GPIO instance 1. */
 #define GPIO_INSTANCE0       (1U)   /*!< GPIO instance 0. */
-#ifdef AGILEX72
+#ifdef AGILEX27
 #define PINMUX_REG(p)                                                 \
 	(((p) < 40U) ?                                                    \
 	 (0x09166000U + (4U * (p))) :                     \
@@ -92,7 +92,7 @@
 #endif
 #define PINMUX_GPIO        (0x08U)       /*!< GPIO functionality bit. */
 #define PINMUX_MASK        (0x0FU)       /*!< Pin functionality mask. */
-#ifdef AGILEX72
+#ifdef AGILEX27
 #define GPIO0_BASE_ADDR    (0x09076000U) /*!< GPIO instance 0 base address. */
 #define GPIO1_BASE_ADDR    (0x09077000U) /*!< GPIO instance 1 base address. */
 #else

@@ -165,7 +165,7 @@ export PATH=$AARCH64_TOOLCHAINPATH/arm-gnu-toolchain-14.3.rel1-x86_64-aarch64-no
 The following parameters can be specified during the CMake configuration stage:
 
 - **AGILEX5 vs. AGILEX3 vs. AGILEX27**<br>
-  Select the SOC to build the app for. Supported values are AGILEX 5, AGILEX 3, and AGILEX 72 (KM)
+  Select the SOC to build the app for. Supported values are AGILEX 5, AGILEX 3, and AGILEX 27 (KM)
   ```bash
   -DSOC=[AGILEX5|AGILEX3|AGILEX27]
   ```

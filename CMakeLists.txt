@@ -76,6 +76,13 @@ add_custom_target(apply_smp_patch ALL
 )
 
 add_library(freertos_socfpga STATIC)
+if(SOC STREQUAL "AGILEX5")
+    target_compile_definitions(freertos_socfpga PUBLIC AGILEX5)
+elseif(SOC STREQUAL "AGILEX3")
+    target_compile_definitions(freertos_socfpga PUBLIC AGILEX3)
+elseif(SOC STREQUAL "AGILEX27")
+    target_compile_definitions(freertos_socfpga PUBLIC AGILEX27)
+endif()
 
 # Set compile options based on build type
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")

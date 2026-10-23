@@ -4,6 +4,12 @@ set(FREERTOS_TOP_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 set(ARCH freertos_aarch64)
 include(FetchContent)
 
+string(ASCII 27 Esc)
+set(Yellow      "${Esc}[33m")
+set(Green       "${Esc}[32m")
+set(ColourReset "${Esc}[m")
+set(Bold       "${Esc}[1m")
+
 #check host setup
 include(${CMAKE_CURRENT_SOURCE_DIR}/tools/host_check.cmake)
 
@@ -25,6 +31,22 @@ elseif(SOC STREQUAL "AGILEX3")
 elseif(SOC STREQUAL "AGILEX27")
     set(CORE "A520" CACHE STRING "Only A520 core." FORCE)
     add_compile_definitions(AGILEX27)
+endif()
+
+
+# PLATFORM selects Simics vs hardware
+if(NOT (PLATFORM STREQUAL "SIMICS" OR PLATFORM STREQUAL "BOARD"))
+    message(STATUS "${Yellow}${Bold}No Platform explicitly specified. Defaulting PLATFORM to SIMICS.${ColourReset}")
+    set(PLATFORM "SIMICS" CACHE STRING "SIMICS or BOARD" FORCE)
+    add_compile_definitions(SIMICS)
+elseif(PLATFORM STREQUAL "BOARD")
+    message(STATUS "${Yellow}${Bold}Platform explicitly set to BOARD.${ColourReset}")
+    set(PLATFORM "BOARD" CACHE STRING "SIMICS or BOARD" FORCE)
+    add_compile_definitions(BOARD)
+elseif(PLATFORM STREQUAL "SIMICS")
+    message(STATUS "${Yellow}${Bold}Platform explicitly set to SIMICS.${ColourReset}")
+    set(PLATFORM "SIMICS" CACHE STRING "SIMICS or BOARD" FORCE)
+    add_compile_definitions(SIMICS)
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/tools/target_socfpga.cmake)
@@ -56,10 +78,12 @@ message(STATUS "SOC : ${SOC}")
 message(STATUS "Core : ${CORE}")
 message(STATUS "Core Count : ${CORE_COUNT}")
 message(STATUS "Build Type : ${CMAKE_BUILD_TYPE}")
+message(STATUS "Platform : ${PLATFORM}")
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/tools/socfpga_build.cmake)
 
 project(RTOSApp C CXX ASM)
+
 
 # Permanent FatFs base: always checkout this commit, then apply tools/fatfs.patch
 set(FATFS_BASE_COMMIT "0a38fb8")
@@ -83,6 +107,12 @@ elseif(SOC STREQUAL "AGILEX3")
 elseif(SOC STREQUAL "AGILEX27")
     target_compile_definitions(freertos_socfpga PUBLIC AGILEX27)
 endif()
+if(PLATFORM STREQUAL "BOARD")
+    target_compile_definitions(freertos_socfpga PUBLIC BOARD)
+else()
+    target_compile_definitions(freertos_socfpga PUBLIC SIMICS)
+endif()
+
 
 # Set compile options based on build type
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -94,6 +124,14 @@ endif()
 add_subdirectory(FreeRTOS)
 add_dependencies(freertos_kernel apply_smp_patch)
 add_subdirectory(drivers)
+
+# xhci.c and other drivers compile as OBJECT lib socfpga_drivers — they do not
+# inherit freertos_socfpga PUBLIC defs. Apply PLATFORM here too.
+if(PLATFORM STREQUAL "BOARD")
+    target_compile_definitions(socfpga_drivers PUBLIC BOARD)
+else()
+    target_compile_definitions(socfpga_drivers PUBLIC SIMICS)
+endif()
 
 get_property(driver_include_dirs TARGET socfpga_drivers PROPERTY INCLUDE_DIRECTORIES)
 target_include_directories(freertos_socfpga PUBLIC ${driver_include_dirs})

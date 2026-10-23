@@ -39,6 +39,12 @@ CMAKE_COMMAND = cmake
 #Doxygen output path
 DOXYGEN_PATH := docs
 
+RED   := $(shell printf '\033[31m')
+GREEN := $(shell printf '\033[32m')
+YELLOW := $(shell printf '\033[33m')
+RESET  := $(shell printf '\033[0m')
+BOLD  := $(shell printf '\033[1m')
+
 # Natural Docs (read-only site install; we only ever read from it)
 NATURALDOCS_HOME    := /p/psg/ctools/naturaldocs/1.4/platform
 NATURALDOCS_BIN     := $(NATURALDOCS_HOME)/NaturalDocs
@@ -63,7 +69,15 @@ RSU_TYPE ?= rsu_sdcard
 SOC ?= AGILEX5
 # Warn when SOC was not given on the command line or in the environment.
 ifeq ($(origin SOC),file)
-$(warning SOC not specified, defaulting to AGILEX5. Pass SOC=AGILEX5, SOC=AGILEX3 or SOC=AGILEX27 to select explicitly.)
+$(warning $(YELLOW)$(BOLD)SOC not specified, defaulting to AGILEX5. Pass SOC=AGILEX5, SOC=AGILEX3 or SOC=AGILEX27 to select explicitly.$(RESET))
+endif
+
+
+#Specify PLATFORM
+PLATFORM ?= SIMICS
+# Warn when PLATFORM was not given on the command line or in the environment.
+ifeq ($(origin PLATFORM),file)
+$(warning $(YELLOW)$(BOLD)PLATFORM not specified, defaulting to SIMICS. Pass PLATFORM=SIMICS or PLATFORM=BOARD to select explicitly.$(RESET))
 endif
 
 #SMP config
@@ -76,7 +90,7 @@ HSMP ?= OFF
 CORE_COUNT ?= 4
 
 #Common cmake configure arguments
-CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP)
+CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP) -DPLATFORM=$(PLATFORM)
 
 #demo path for hello world and demo applications
 DEMO_PATH := FreeRTOS/Demo/SOCFPGA/apps

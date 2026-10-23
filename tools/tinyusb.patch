@@ -2120,7 +2120,7 @@ new file mode 100644
 index 000000000..904711b56
 --- /dev/null
 +++ b/apps/usb_main.c
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,86 @@
 +#include <errno.h>
 +#include "FreeRTOS.h"
 +#include "task.h"
@@ -2163,6 +2163,13 @@ index 000000000..904711b56
 +        .speed = TUSB_SPEED_AUTO
 +    };
 +
++#if defined(AGILEX5) && defined(SIMICS)
++    /*
++     * Agilex5 Simics: DWC2 (OTG) spins forever waiting for CMOD==HOST and
++     * starves the UART. USB3 MSC only needs DWC3 ports 1/2.
++     */
++    PRINT("Skipping USB OTG init (AGILEX5 SIMICS)");
++#else
 +    /*initialize host stack for usb otg HS port*/
 +    if (!tusb_init(USB_OTG_PORT, &host_init))
 +    {
@@ -2173,6 +2180,7 @@ index 000000000..904711b56
 +    {
 +        PRINT("USB OTG port initialized successfully");
 +    }
++#endif
 +
 +   /*initialize host stack for usb3 SS port*/
 +    if (!tusb_init(USB3_SS_PORT, &host_init))

@@ -94,12 +94,26 @@ void run_samples( void *arg )
 {
     (void) arg;
 
-    /* Load core.rbf bitstream to configure the fpga fabric.
+    /* 
+	 * load_bitstream is skipped for:
+     * 
+     * Agilex5 Simics USB3 bring-up: mmc_read_file() hangs
+	 * after "Reading the rbf file from sdmmc" (SDMMC/FatFs path).
+	 * 
+     * Agilex 7 Simics USB3 bring-up: Error in loading rbf
+     * 
+     * Re-enable for HPS-first hardware that needs fabric config.
+	 */
+    #ifdef SIMICS
+    PRINT("Skipping load_bitstream in SIMICS");
+    #else
+    /*
+     * Load core.rbf bitstream to configure the fpga fabric.
      * This is essential if the device boots in HPS first
 	 * boot flow.
-	 */
+     */
     load_bitstream();
-
+    #endif
     usb3_sample_task();
 
     vTaskSuspend(NULL);

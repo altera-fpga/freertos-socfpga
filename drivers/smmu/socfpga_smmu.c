@@ -163,27 +163,39 @@ static void smmu_prepare_context_512mb(void)
 }
 
 /*
- * Program HSP sysmgr USB TBU so USB3.1 DMA is tagged with stream ID 7
- * (matches Linux DT: usb31 { iommus = <&smmu 7>; }).
- * KM Simics only maps the 0x52x/0x53x bank — Agilex5 0x18x/0x1Bx offsets
- * are unmapped (cpu_mem fault at 0xd2b01b8).
+ * Program USB TBU so USB DMA is tagged with the DT stream IDs
+ * (usb31 { iommus = <&smmu 7>; }, usb0 { iommus = <&smmu 6>; }).
+ * Agilex27/KM: HSP sysmgr 0x52x/0x53x bank.
+ * Agilex5: SYS_MNGR IO_TBU 0x18x/0x1Bx offsets.
  */
 static void smmu_setup_usb_tbu_stream_ids(void)
 {
 #if ENABLE_SMMU_USB3
     const uint32_t sid = SMMU_TBU_SID_VAL(SMMU_STREAM_ID_USB1);
 
+#ifdef AGILEX27
     WR_REG32(SYS_MNGR_HS_BASE_ADDR + SYS_MNGR_HS_USB31_TBU_STREAM_ID, sid);
     WR_REG32(SYS_MNGR_HS_BASE_ADDR + SYS_MNGR_HS_USB31_TBU_STREAM_CTRL,
             SMMU_TBU_STREAM_CTRL_EN);
+#else
+    WR_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_IO_TBU_STREAM_ID_AX_REG_2_USB3, sid);
+    WR_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_IO_TBU_STREAM_CTRL_REG_2_USB3,
+            SMMU_TBU_STREAM_CTRL_EN);
+#endif
 #endif
 
 #if ENABLE_SMMU_USB2
     const uint32_t sid0 = SMMU_TBU_SID_VAL(SMMU_STREAM_ID_USB0);
 
+#ifdef AGILEX27
     WR_REG32(SYS_MNGR_HS_BASE_ADDR + SYS_MNGR_HS_USB0_TBU_STREAM_ID, sid0);
     WR_REG32(SYS_MNGR_HS_BASE_ADDR + SYS_MNGR_HS_USB0_TBU_STREAM_CTRL,
             SMMU_TBU_STREAM_CTRL_EN);
+#else
+    WR_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_IO_TBU_STREAM_ID_AX_REG_2_USB2, sid0);
+    WR_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_IO_TBU_STREAM_CTRL_REG_2_USB2,
+            SMMU_TBU_STREAM_CTRL_EN);
+#endif
 #endif
 }
 

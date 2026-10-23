@@ -10,8 +10,13 @@
 #ifndef __SDMMC_REG_H__
 #define __SDMMC_REG_H__
 
-#define SRS_BASE_ADDR    0x09000000U /*0x10808000U*/
-#define HRS_BASE_ADDR    0x09000000U /*0x10808000U*/
+#ifdef AGILEX27
+#define SRS_BASE_ADDR    0x09000000U
+#define HRS_BASE_ADDR    0x09000000U
+#else
+#define SRS_BASE_ADDR    0x10808000U
+#define HRS_BASE_ADDR    0x10808000U
+#endif
 
 
 /* HRS00 */

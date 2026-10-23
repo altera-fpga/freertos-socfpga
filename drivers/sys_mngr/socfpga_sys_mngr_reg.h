@@ -13,11 +13,8 @@
 
 #ifdef AGILEX27
 #define SYS_MNGR_BASE_ADDR    0x0A968000
-#else
-#define SYS_MNGR_BASE_ADDR    0x10D12000
-#endif
 
-/* High-Speed (HSP) System Manager — Agilex72/KM */
+/* High-Speed (HSP) System Manager — Agilex27/KM */
 #define SYS_MNGR_HS_BASE_ADDR    0x0D2B0000U
 
 /*
@@ -29,6 +26,9 @@
 #define SYS_MNGR_HS_USB31_TBU_STREAM_CTRL    0x052CU
 #define SYS_MNGR_HS_USB0_TBU_STREAM_ID       0x0534U
 #define SYS_MNGR_HS_USB31_TBU_STREAM_ID      0x0538U
+#else
+#define SYS_MNGR_BASE_ADDR    0x10D12000
+#endif
 
 /* Silicon ID1 Register */
 #define SYS_MNGR_SILICONID1 \

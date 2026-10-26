@@ -505,87 +505,13 @@ uint64_t sdmmc_read_sector_count(void)
 int32_t sdmmc_reset_per0(void)
 {
     uint32_t reg_add_val;
-    uint32_t count = 0;
 
-#if SOFTPHY_CLK_200_MHZ
-    /*The clock gated to combo-phy is 200MHz instead of 800MHz.
-     * Dividing the combo-phy clock by 1 instead of 4
-     * to make the combo-phy to its optimal
-     * clock frequency.
+    /* SIMICS:
+     * Do not assert SoftPHY/SDMMC (busy-wait + clock reprogramming can stall the model and starve the idle-priority UART flush task). Release SoftPHY, SDMMC, and ECC from reset.
      */
     reg_add_val = RD_REG32(PER0MODRST_ADDR);
-    /*Assert the sdmmc module reset signal*/
-    reg_add_val |= RESET_SOFTPHY;
-    reg_add_val |= RESET_SDMMC;
+    reg_add_val &= ~(RESET_SOFTPHY | RESET_SDMMC | RESET_SDMMC_ECC);
     WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    uint32_t read_val = RD_REG32(CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV);
-
-    /*divide the clock by 1*/
-    read_val &= ~(0x30000U);
-    WR_REG32((CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV), read_val);
-#endif
-
-    reg_add_val = RD_REG32(PER0MODRST_ADDR);
-    reg_add_val |= RESET_SOFTPHY;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-
-    reg_add_val &= ~RESET_SOFTPHY;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    /*Host requires some delay to reset*/
-    count = RESET_TIMEOUT;
-
-    while ((RD_REG32(PER0MODRST_ADDR) & RESET_SOFTPHY) == (1U << 6U))
-    {
-        if (count == 0U)
-        {
-            ERROR("RESET FAILED");
-            return CTRL_CONFIG_FAIL;
-        }
-        else
-        {
-            count--;
-        }
-    }
-
-    reg_add_val |= RESET_SDMMC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-
-    reg_add_val &= ~RESET_SDMMC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    /*Host requires some delay to reset*/
-    count = RESET_TIMEOUT;
-
-    while ((RD_REG32(PER0MODRST_ADDR) & RESET_SDMMC) == (1U << 7U))
-    {
-        if (count == 0U)
-        {
-            ERROR("RESET FAILED");
-            return CTRL_CONFIG_FAIL;
-        }
-        else
-        {
-            count--;
-        }
-    }
-
-    reg_add_val |= RESET_SDMMC_ECC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-
-    reg_add_val &= ~RESET_SDMMC_ECC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    while ((RD_REG32(PER0MODRST_ADDR) & RESET_SDMMC_ECC) ==
-            ((uint32_t)1U << 15U))
-    {
-        if (count == 0U)
-        {
-            ERROR("RESET FAILED");
-            return CTRL_CONFIG_FAIL;
-        }
-        else
-        {
-            count--;
-        }
-    }
     return CTRL_CONFIG_PASS;
 }
 
@@ -679,12 +605,9 @@ void sdmmc_disable_int(void)
  */
 uint32_t sdmmc_is_card_detected(void)
 {
-    /*INFO:sdmmc_is_card_detected is used to check if the card is detected or not.
-       The detection bitfield is always set regardless of the presence or absence of the card.*/
-    uint32_t srs09_reg_value;
-    uint32_t card_check;
-
-    srs09_reg_value = RD_REG32(SRS_BASE_ADDR + SDMMC_SRS09);
-    card_check = (srs09_reg_value >> SDMMC_SRS09_CI_POS) & CARD_DETECTED;
-    return card_check;
+    /*
+     * Simics does not model a reliable SRS09 Card Inserted (CI) bit so assume card is present 
+     * 
+     */
+    return CARD_DETECTED;
 }

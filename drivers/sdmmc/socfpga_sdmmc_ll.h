@@ -9,7 +9,10 @@
 #ifndef __SOCFPGA_SDMMC_LL_H__
 #define __SOCFPGA_SDMMC_LL_H__
 
-#define PER0MODRST_ADDR    (0x10D11024U)
+#include "socfpga_rst_mngr_reg.h"
+
+/* PER0MODRST: rstmgr base is SOC-specific (see socfpga_rst_mngr_reg.h) */
+#define PER0MODRST_ADDR    (RESET_MANAGER_BASE_ADDR + RESET_PER0MODRST)
 
 #define DESC_MAX_XFER_SIZE    (64U * 1024U)
 

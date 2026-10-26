@@ -10,8 +10,8 @@
 #ifndef __SDMMC_REG_H__
 #define __SDMMC_REG_H__
 
-#define SRS_BASE_ADDR    0x09000000U /*0x10808000U*/
-#define HRS_BASE_ADDR    0x09000000U /*0x10808000U*/
+#define SRS_BASE_ADDR    0x09000000U
+#define HRS_BASE_ADDR    0x09000000U
 
 
 /* HRS00 */

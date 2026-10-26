@@ -15,7 +15,7 @@
 
 static void erdp_register_update(xer_event_ring_t *xer_ring);
 
-/* KM/Agilex72: ERDP is at runtime_base + USB3_ERDP_LO (not a fixed 0x1100xxxx PA). */
+/* KM/Agilex27: ERDP is at runtime_base + USB3_ERDP_LO (not a fixed 0x1100xxxx PA). */
 static uint64_t xhci_erdp_reg(void)
 {
     xhci_oper_reg_params_t op = get_xhci_op_registers();

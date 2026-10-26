@@ -11,7 +11,11 @@
 #define __SOCFPGA_SYS_MNGR_REG_H__
 
 
+#ifdef AGILEX27
 #define SYS_MNGR_BASE_ADDR    0x0A968000
+#else
+#define SYS_MNGR_BASE_ADDR    0x10D12000
+#endif
 
 /* High-Speed (HSP) System Manager — Agilex72/KM */
 #define SYS_MNGR_HS_BASE_ADDR    0x0D2B0000U

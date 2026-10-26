@@ -12,10 +12,6 @@
 #include "arm_gic_reg.h"
 #include "osal_log.h"
 
-#define AGX5_DIST_BASE_ADDR    (0x07000000)
-#define AGX5_RD_BASE_ADDR      (0x07080000)
-
-
 #define SOCFPGA_DEFAULT_INTERRUPT_SPIN
 
 #define SOCFPGA_PPI_START    22
@@ -177,6 +173,19 @@ socfpga_interrupt_err_t interrupt_enable(socfpga_hpu_interrupt_t id, uint8_t pri
     }
 
     return error;
+}
+
+socfpga_interrupt_err_t interrupt_spi_set_pending(socfpga_hpu_interrupt_t id)
+{
+    if ((id > SOCFPGA_MAX_SPI) || (id < SOCFPGA_SPI_START))
+    {
+        return ERR_SPI_ID;
+    }
+    if (gic_set_spi_pending((uint32_t)id) != INTERRUPT_RETURN_SUCCESS)
+    {
+        return ERR_SPI_ID;
+    }
+    return ERR_OK;
 }
 
 socfpga_interrupt_err_t interrupt_spi_disable(socfpga_hpu_interrupt_t id) {

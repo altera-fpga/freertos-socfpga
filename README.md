@@ -17,7 +17,7 @@ This repository includes a few other repositories as submodules.
    The interface layer and drivers are maintained in this SDK repository.
 
 3. **Arm Trusted Firmware for SoC FPGA**
-   [https://github.com/altera-fpga/arm-trusted-firmware.git](https://github.com/altera-fpga/arm-trusted-firmware.git)
+   [https://github.com/altera-innersource/applications.fpga.soc.arm-trusted-firmware-dev](https://github.com/altera-innersource/applications.fpga.soc.arm-trusted-firmware-dev)
    This is the bootloader used for booting FreeRTOS on SoC FPGA.
 
 4. **FCS Library**
@@ -164,12 +164,12 @@ export PATH=$AARCH64_TOOLCHAINPATH/arm-gnu-toolchain-14.3.rel1-x86_64-aarch64-no
 
 The following parameters can be specified during the CMake configuration stage:
 
-- **AGILEX5 vs. AGILEX3**<br>
-  Select the SOC to build app for, supported SOC's are AGILEX 5 and AGILEX 3
+- **AGILEX5 vs. AGILEX3 vs. AGILEX27**<br>
+  Select the SOC to build the app for. Supported values are AGILEX 5, AGILEX 3, and AGILEX 72 (KM)
   ```bash
-  -DSOC=[AGILEX5|AGILEX3]
+  -DSOC=[AGILEX5|AGILEX3|AGILEX27]
   ```
-  Build will default to Agilex 5 if not specified or an invalid option is selected
+  `make` defaults to AGILEX5 when `SOC` is omitted and prints a warning. An invalid value fails the build. `SOC=AGILEX27` selects the Cortex-A520 boot core; `SOC=AGILEX5` keeps A55 (or A76 when `CORE=A76` is set).
 
 - **Debug vs. Release**<br>
   By default, the build system compiles in **Release** mode. To build a debug version of the application, specify the option:

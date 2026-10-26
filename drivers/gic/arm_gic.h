@@ -12,8 +12,13 @@
 
 #include <stdint.h>
 
+#ifdef AGILEX27
 #define REGISTER_SOCFPGA_DIST_BASE_ADDR      0x07000000U
 #define REGISTER_SOCFPGA_RD_BASE_ADDR        0x07080000U
+#else
+#define REGISTER_SOCFPGA_DIST_BASE_ADDR      0x1D000000U
+#define REGISTER_SOCFPGA_RD_BASE_ADDR        0x1D060000U
+#endif
 
 #define GICV3_GROUP0                        0U
 #define GICV3_GROUP1_SECURE                 1U
@@ -46,6 +51,7 @@ int32_t gic_disable_int( uint32_t id, uint32_t rd );
 int32_t gic_set_int_type(uint32_t id, uint32_t rd, uint32_t type);
 int32_t gic_clear_int_pending(uint32_t id, uint32_t rd);
 int32_t gic_set_int_pending( uint32_t id, uint32_t rd );
+int32_t gic_set_spi_pending(uint32_t id);
 
 void gic_enable_interrupts(void);
 #endif /* __ARM_GIC_H__ */

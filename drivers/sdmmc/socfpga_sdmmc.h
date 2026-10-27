@@ -91,8 +91,12 @@
 #define SDMMC_ARG_BUS_WIDTH        (2U)          /*!< Argument to set bus width as 4*/
 #define SDMMC_ARG_MASK_REL_ADD     (16U)          /*!< Argument mask for relative card address*/
 #define SDMMC_ARG_CHECK_PATTERN    (0x000001AAU)          /*!< Check pattern for echo back*/
+#ifdef AGILEX27
 /* HCS (bit30) + VDD 2.7–3.6V window — host uses 3.3V; 0x40010000 was only ~2.8V */
 #define SDMMC_ARG_SDHC_OCR         (0x40FF8000U)
+#else
+#define SDMMC_ARG_SDHC_OCR         (0x40010000U)          /*!< Argument for voltage negotiation*/
+#endif
 #define SDMMC_SET_EXT_BUS_WIDTH    (0x03B70200U)          /*!< Argument to set the bus width as 8*/
 
 /**

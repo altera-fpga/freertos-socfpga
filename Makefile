@@ -78,6 +78,11 @@ CORE_COUNT ?= 4
 #Common cmake configure arguments
 CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP)
 
+# (Optional) BOARD is used to select the board type.
+ifneq ($(BOARD),)
+CMAKE_ARGS += -DBOARD=$(BOARD)
+endif
+
 #demo path for hello world and demo applications
 DEMO_PATH := FreeRTOS/Demo/SOCFPGA/apps
 SAMPLES_PATH := samples/

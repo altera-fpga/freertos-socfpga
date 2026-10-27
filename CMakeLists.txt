@@ -27,6 +27,17 @@ elseif(SOC STREQUAL "AGILEX27")
     add_compile_definitions(AGILEX27)
 endif()
 
+# Optional: only needed for boards that deviate from the SOC's default wiring.
+if(DEFINED BOARD)
+    if(BOARD STREQUAL "DE25NANO")
+        add_compile_definitions(DE25NANO)
+    else()
+        message(FATAL_ERROR
+            "Unknown BOARD '${BOARD}'. Supported: DE25NANO.")
+    endif()
+endif()
+message(STATUS "Board : ${BOARD}")
+
 include(${CMAKE_CURRENT_SOURCE_DIR}/tools/target_socfpga.cmake)
 
 find_program(TOOLCHAIN ${CMAKE_C_COMPILER} NO_CACHE)

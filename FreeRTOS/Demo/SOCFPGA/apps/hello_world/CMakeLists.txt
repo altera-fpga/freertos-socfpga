@@ -34,6 +34,17 @@ include(${freertos_SOURCE_DIR}/tools/target_socfpga.cmake)
 # target
 add_executable(${PROJECT_NAME}.elf)
 
+# This executable is created in a FetchContent subproject, so top-level
+# add_compile_definitions() calls are not inherited here. Propagate the SoC
+# selection explicitly.
+if(SOC STREQUAL "AGILEX5")
+    target_compile_definitions(${PROJECT_NAME}.elf PRIVATE AGILEX5)
+endif()
+if(DEFINED BOARD AND BOARD STREQUAL "DE25NANO")
+    # DE25-Nano routes UART1 instead of UART0; see FreeRTOSConfig.h.
+    target_compile_definitions(${PROJECT_NAME}.elf PRIVATE DE25NANO)
+endif()
+
 #Add image generation
 generate_bin_file(${PROJECT_NAME}.elf)
 

@@ -168,7 +168,11 @@ standard names. */
 #define configCONSOLE_FLUSH_TASK_PRIORITY tskIDLE_PRIORITY
 
 #if configENABLE_CONSOLE_UART == 1
+#if defined( DE25NANO )
+#define configCONSOLE_UART_ID               1
+#else
 #define configCONSOLE_UART_ID               0
+#endif
 #endif
 
 /* Definition for FreeRTOS tests. */

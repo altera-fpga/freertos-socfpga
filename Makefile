@@ -66,6 +66,13 @@ ifeq ($(origin SOC),file)
 $(warning SOC not specified, defaulting to AGILEX5. Pass SOC=AGILEX5, SOC=AGILEX3 or SOC=AGILEX27 to select explicitly.)
 endif
 
+#Specify PLATFORM
+PLATFORM ?= SIMICS
+# Warn when PLATFORM was not given on the command line or in the environment.
+ifeq ($(origin PLATFORM),file)
+$(warning PLATFORM not specified, defaulting to SIMICS. Pass PLATFORM=SIMICS or PLATFORM=BOARD to select explicitly.)
+endif
+
 #SMP config
 SMP ?= OFF
 
@@ -76,7 +83,7 @@ HSMP ?= OFF
 CORE_COUNT ?= 4
 
 #Common cmake configure arguments
-CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP)
+CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP) -DPLATFORM=$(PLATFORM)
 
 #demo path for hello world and demo applications
 DEMO_PATH := FreeRTOS/Demo/SOCFPGA/apps

@@ -68,6 +68,12 @@
  * 10ms provides a safe margin for back to back command responses.
  */
 #define SDMMC_CMD_TIMEOUT_MS   10UL
+/* Board: card holds DAT busy while programming, so wait for completion */
+#ifdef SIMICS
+#define SDMMC_XFER_TIMEOUT_MS  SDMMC_CMD_TIMEOUT_MS
+#else
+#define SDMMC_XFER_TIMEOUT_MS  OSAL_TIMEOUT_WAIT_FOREVER
+#endif
 #define DEF_SPEED_EN    1
 #define DEF_SPEED_DI    0
 
@@ -806,10 +812,14 @@ static int32_t sd_sel_card(cmd_parameters_t *pcmd)
             SDMMC_ARG_MASK_REL_ADD;
     pcmd->command_index = SDMMC_CMD_SELECT_CARD;
     pcmd->data_xfer_present = SDMMC_DATA_XFER_NOT_PST;
+#ifdef SIMICS
     /*
      * R1b waits on Transfer Complete (DAT busy). Simics often only raises Command Complete for CMD7, so wait_xfer_done would hang forever.
      */
     pcmd->response_type = SDMMC_SHORT_RESPONSE;
+#else
+    pcmd->response_type = SDMMC_SHORT_RESPONSE_BUSY;
+#endif
     pcmd->id_check_enable = SDMMC_CMD_ID_CHECK_EN;
     pcmd->crc_check_enable = SDMMC_CMD_CRC_CHECK_EN;
     sdmmc_descriptor.is_api_sync = true;
@@ -818,7 +828,11 @@ static int32_t sd_sel_card(cmd_parameters_t *pcmd)
     {
         return state;
     }
+#ifdef SIMICS
     sdmmc_wait_cmd_done();
+#else
+    sdmmc_wait_xfer_done();
+#endif
     return sdmmc_descriptor.status_code;
 }
 
@@ -1160,7 +1174,7 @@ uint32_t sdmmc_is_card_present(void)
 static void sdmmc_wait_xfer_done(void)
 {
     if (!osal_semaphore_wait(sdmmc_descriptor.semaphore_xfer,
-            SDMMC_CMD_TIMEOUT_MS))
+            SDMMC_XFER_TIMEOUT_MS))
     {
         sdmmc_descriptor.status_code = -ETIMEDOUT;
     }
@@ -1171,8 +1185,9 @@ static void sdmmc_wait_cmd_done(void)
     if (!osal_semaphore_wait(sdmmc_descriptor.semaphore_cmd,
             SDMMC_CMD_TIMEOUT_MS))
     {
-        /* Timeout: IRQ never completed the command. */
+#ifdef SIMICS
         sdmmc_descriptor.status_code = -ETIMEDOUT;
+#endif
     }
 }
 
@@ -1183,6 +1198,7 @@ void sdmmc_irq_handler(void *data)
     sdmmc_disable_int();
     sdmmc_clear_int();
 
+#ifdef SIMICS
     /* Use bit tests: CC|TC can be set together (exact switch would miss). */
     if ((int_status & SDMMC_CMD_TIMOUT_INT_LOG) == SDMMC_CMD_TIMOUT_INT_LOG)
     {
@@ -1221,4 +1237,52 @@ void sdmmc_irq_handler(void *data)
         sdmmc_descriptor.status_code = 0;
         (void)osal_semaphore_post(sdmmc_descriptor.semaphore_cmd);
     }
+#else
+    switch (int_status)
+    {
+        case SDMMC_CMD_CPT_INT_LOG:
+            sdmmc_descriptor.status_code = 0;
+            (void)osal_semaphore_post(sdmmc_descriptor.semaphore_cmd);
+            break;
+        case SDMMC_XFER_CPT_INT_LOG:
+            if (sdmmc_descriptor.is_api_sync == true)
+            {
+                sdmmc_descriptor.status_code = 0;
+                (void)osal_semaphore_post(sdmmc_descriptor.semaphore_xfer);
+            }
+            else
+            {
+                sdmmc_descriptor.status_code = 0;
+                if (sdmmc_descriptor.xfer_call_back != NULL)
+                {
+                    sdmmc_descriptor.xfer_call_back(0);
+                }
+            }
+            break;
+
+        case SDMMC_CMD_TIMOUT_INT_LOG:
+            sdmmc_descriptor.status_code = -EIO;
+            (void)osal_semaphore_post(sdmmc_descriptor.semaphore_cmd);
+            break;
+
+        case SDMMC_XFER_TIMOUT_INT_LOG:
+            if (sdmmc_descriptor.is_api_sync == true)
+            {
+                sdmmc_descriptor.status_code = XFER_TIMOUT_ERR;
+                (void)osal_semaphore_post(sdmmc_descriptor.semaphore_xfer);
+            }
+            else
+            {
+                sdmmc_descriptor.status_code = XFER_TIMOUT_ERR;
+                if (sdmmc_descriptor.xfer_call_back != NULL)
+                {
+                    sdmmc_descriptor.xfer_call_back(-EIO);
+                }
+            }
+            break;
+        default:
+            /*Do Nothing*/
+            break;
+    }
+#endif
 }

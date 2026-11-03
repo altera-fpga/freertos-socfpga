@@ -350,6 +350,15 @@ static uint32_t pclk_mngr_get_l4_sp_clk(void)
         nocdiv = RD_REG32(CLK_MNGR_BASE_ADDR + AGILEX27_CLKMGR_NOCDIV);
         sp_div_exp = (nocdiv >> AGILEX27_CLKMGR_LSP_SP_DIV_POS) &
                 ((1U << AGILEX27_CLKMGR_LSP_SP_DIV_WIDTH) - 1U);
+        /*
+         * The field encodes /1, /2, /4. Both 2 and 3 mean /4. On KM Simics
+         * the field reads 3 and the boot clock is 500 MHz; 1<<3 would report
+         * 62.5 MHz while the timer runs at 125 MHz.
+         */
+        if (sp_div_exp > 2U)
+        {
+            sp_div_exp = 2U;
+        }
         div = 1U << sp_div_exp;
 
         return parent_hz / div;

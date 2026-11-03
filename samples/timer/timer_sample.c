@@ -18,6 +18,7 @@
 #include "osal_log.h"
 #include <task.h>
 #include "socfpga_timer.h"
+#include "socfpga_clk_mngr.h"
 #include "socfpga_interrupt.h"
 #include "socfpga_interrupt_priority.h"
 #include "arm_gic.h"
@@ -45,6 +46,14 @@
  * - Masking of the interrupt inside a FreeRTOS critical section.
  * - Disabling of the interrupt by timer_close().
  *
+ * The timer clock is also used to check the clock manager. The timer
+ * driver uses clk_mngr_get_clk(), which is the only clock-manager
+ * function the drivers call:
+ * - clk_mngr_get_clk() returns a non-zero rate for the timer clock.
+ * - clk_mngr_get_clk() rejects an invalid clock block.
+ * - The periodic timer expires at the requested time, so the rate
+ *   returned by clk_mngr_get_clk() matches the timer hardware.
+ *
  * @section tim_param Configurable Parameters
  * - The timer period can be configured in @c TIMER_PERIOD_US macro.
  * - The timer instance can be changed in @c TIMER_INSTANCE macro.
@@ -58,7 +67,8 @@
  * - The timer starts and waits for the configured period.
  * - Once the timer expires, the callback is executed.
  * - The application prints a message indicating that the timer expired and the callback ran successfully.
- * - Every GIC check is printed with a PASS/FAIL status, followed by a summary.
+ * - Every GIC and clock check is printed with a PASS/FAIL status.
+ * - The GIC checks and the clock checks each end with their own summary.
  */
 
 #define TIMER_INSTANCE     0
@@ -82,6 +92,12 @@ static const socfpga_hpu_interrupt_t timer_intid[TIMER_N_INSTANCE] =
     TIMER_OSC10IRQ, TIMER_OSC11IRQ, TIMER_L4SP0IRQ, TIMER_L4SP1IRQ
 };
 
+/* Same clocks as timer_open() uses for each instance */
+static const clock_block_t timer_clock[TIMER_N_INSTANCE] =
+{
+    CLOCK_OSC1TIMER, CLOCK_OSC1TIMER, CLOCK_SP_TIMER, CLOCK_SP_TIMER
+};
+
 static struct gic_v3_dist_if *const gicd =
         (struct gic_v3_dist_if *)REGISTER_SOCFPGA_DIST_BASE_ADDR;
 
@@ -92,20 +108,47 @@ static volatile uint32_t cb_count;
 static volatile uint32_t cb_target;
 static volatile uint64_t cb_running_prio;
 
-static uint32_t pass_count;
-static uint32_t fail_count;
+static uint32_t gic_pass_count;
+static uint32_t gic_fail_count;
+static uint32_t clk_pass_count;
+static uint32_t clk_fail_count;
 
-static void report(bool ok, const char *test)
+static void report_count(bool ok, const char *test, uint32_t *pass,
+        uint32_t *fail)
 {
     if (ok)
     {
-        pass_count++;
+        (*pass)++;
         PRINT("  [PASS] %s", test);
     }
     else
     {
-        fail_count++;
+        (*fail)++;
         ERROR("  [FAIL] %s", test);
+    }
+}
+
+static void report(bool ok, const char *test)
+{
+    report_count(ok, test, &gic_pass_count, &gic_fail_count);
+}
+
+static void clk_report(bool ok, const char *test)
+{
+    report_count(ok, test, &clk_pass_count, &clk_fail_count);
+}
+
+static void print_summary(const char *name, uint32_t pass, uint32_t fail)
+{
+    PRINT("%s test summary: %u passed, %u failed", name, (unsigned)pass,
+            (unsigned)fail);
+    if (fail == 0U)
+    {
+        PRINT("%s test completed: PASS", name);
+    }
+    else
+    {
+        ERROR("%s test completed: FAIL", name);
     }
 }
 
@@ -193,6 +236,25 @@ void timer_callback_sample(void *arg)
     }
 }
 
+static void clk_check_get(void)
+{
+    uint32_t rate = 0U;
+    int32_t ret;
+    clock_block_t block = timer_clock[TIMER_INSTANCE];
+
+    PRINT("Clock: reading the timer clock with clk_mngr_get_clk()");
+    ret = clk_mngr_get_clk(block, &rate);
+    PRINT("Clock: block %u, rate %u Hz, ret %d", (unsigned)block,
+            (unsigned)rate, (int)ret);
+    clk_report((ret == 0) && (rate != 0U),
+            "clk_mngr_get_clk() returns the timer clock");
+
+    rate = 1U;
+    ret = clk_mngr_get_clk(CLOCK_INVALID, &rate);
+    clk_report((ret != 0) && (rate == 0U),
+            "clk_mngr_get_clk() rejects an invalid clock");
+}
+
 static void gic_check_distributor(void)
 {
     uint32_t ctlr = gicd->GICD_CTLR;
@@ -266,7 +328,10 @@ static void gic_check_periodic(timer_handle_t timer_handle, uint32_t id)
 {
     TickType_t start;
     TickType_t elapsed;
+    uint32_t elapsed_ms;
+    uint32_t expected_ms;
     bool done;
+    bool rate_ok;
 
     PRINT("GIC: periodic arrival, %u interrupts every %u us",
             (unsigned)TIMER_PERIODIC_COUNT, (unsigned)TIMER_PERIODIC_US);
@@ -280,13 +345,21 @@ static void gic_check_periodic(timer_handle_t timer_handle, uint32_t id)
     elapsed = xTaskGetTickCount() - start;
     osal_task_delay(TIMER_SETTLE_MS);
 
+    elapsed_ms = (uint32_t)(elapsed * portTICK_PERIOD_MS);
+    expected_ms = (TIMER_PERIODIC_COUNT * TIMER_PERIODIC_US) / 1000U;
     PRINT("GIC: %u callbacks in %u ms (exp %u in about %u ms)",
-            (unsigned)cb_count, (unsigned)(elapsed * portTICK_PERIOD_MS),
-            (unsigned)TIMER_PERIODIC_COUNT,
-            (unsigned)((TIMER_PERIODIC_COUNT * TIMER_PERIODIC_US) / 1000U));
+            (unsigned)cb_count, (unsigned)elapsed_ms,
+            (unsigned)TIMER_PERIODIC_COUNT, (unsigned)expected_ms);
     report(done && (cb_count == TIMER_PERIODIC_COUNT) &&
             !spi_is_active(id),
             "every periodic timer interrupt arrived once");
+
+    /* The driver turns the requested time into ticks using clk_mngr_get_clk() */
+    rate_ok = (elapsed_ms * 4U >= expected_ms * 3U) &&
+            (elapsed_ms * 4U <= expected_ms * 5U);
+    PRINT("Clock: timer took %u ms, expected about %u ms",
+            (unsigned)elapsed_ms, (unsigned)expected_ms);
+    clk_report(rate_ok, "timer period matches the clock from clk_mngr_get_clk()");
 }
 
 static void gic_check_masking(timer_handle_t timer_handle, uint32_t id)
@@ -335,12 +408,15 @@ void timer_task(void)
     uint32_t id = (uint32_t)timer_intid[TIMER_INSTANCE];
 
     sem = osal_semaphore_create(&sem_mem);
-    pass_count = 0U;
-    fail_count = 0U;
+    gic_pass_count = 0U;
+    gic_fail_count = 0U;
+    clk_pass_count = 0U;
+    clk_fail_count = 0U;
     cb_count = 0U;
     cb_target = 1U;
 
     PRINT("Timer single shot usage example");
+    flush_log();
     gic_check_distributor();
 
     timer_handle = timer_open(TIMER_INSTANCE);
@@ -350,6 +426,8 @@ void timer_task(void)
         return;
     }
     timer_set_callback(timer_handle, timer_callback_sample, timer_handle);
+    clk_check_get();
+    flush_log();
     gic_check_config(id);
     flush_log();
 
@@ -385,14 +463,6 @@ void timer_task(void)
     report(!spi_is_enabled(id), "timer_close() disables the interrupt in GIC");
     PRINT("Timer example completed");
 
-    PRINT("GIC test summary: %u passed, %u failed", (unsigned)pass_count,
-            (unsigned)fail_count);
-    if (fail_count == 0U)
-    {
-        PRINT("GIC test completed: PASS");
-    }
-    else
-    {
-        ERROR("GIC test completed: FAIL");
-    }
+    print_summary("GIC", gic_pass_count, gic_fail_count);
+    print_summary("Clock", clk_pass_count, clk_fail_count);
 }

@@ -123,6 +123,15 @@
 #define SDMMC_BLOCK_SIZE           (512U)          /*!< Size of block for each transaction*/
 
 /**
+ * @brief Controller index passed to the SDMMC APIs.
+ * SM has one controller. KM has mmc0 and mmc1.
+ */
+#define SDMMC_CTRL0                (0U)
+#ifdef AGILEX27
+#define SDMMC_CTRL1                (1U)
+#endif
+
+/**
  * @brief Types of interrupts raised by the host controller.
  */
 #define SDMMC_CMD_CPT_INT_LOG        (0x1U)        /*!< Command completion interrupt*/
@@ -158,6 +167,7 @@ typedef void (*sdmmc_cb_fun)(int32_t xfer_flag);
  * @brief Performs a single or multi-block read from a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl             Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pread_buffer     Pointer to the buffer where the read data will be stored.
  * @param[in] read_addr        The SD/eMMC address from which the data should be read.
  * @param[in] block_size       The size (in bytes) of each block to be read.
@@ -169,13 +179,14 @@ typedef void (*sdmmc_cb_fun)(int32_t xfer_flag);
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_read_block_sync(uint64_t *pread_buffer, uint64_t read_addr,
-        uint32_t block_size, uint32_t number_of_blocks);
+int32_t sdmmc_read_block_sync(uint32_t ctrl, uint64_t *pread_buffer,
+        uint64_t read_addr, uint32_t block_size, uint32_t number_of_blocks);
 
 /**
  * @brief Performs a single or multi-block write to a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl             Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pwrite_buffer    Pointer to the buffer containing the data to be written.
  * @param[in] write_addr       The SD/eMMC address to which the data should be written.
  * @param[in] block_size       The size (in bytes) of each block to be written.
@@ -187,13 +198,14 @@ int32_t sdmmc_read_block_sync(uint64_t *pread_buffer, uint64_t read_addr,
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_write_block_sync(uint64_t *pwrite_buffer, uint64_t write_addr,
-        uint32_t block_size, uint32_t number_of_blocks);
+int32_t sdmmc_write_block_sync(uint32_t ctrl, uint64_t *pwrite_buffer,
+        uint64_t write_addr, uint32_t block_size, uint32_t number_of_blocks);
 
 /**
  * @brief Performs a single or multi-block read from a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl                Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pread_buffer        Pointer to the buffer where the read data will be stored.
  * @param[in] read_addr           The SD/eMMC address from which the data should be read.
  * @param[in] block_size          The size (in bytes) of each block to be read.
@@ -206,14 +218,15 @@ int32_t sdmmc_write_block_sync(uint64_t *pwrite_buffer, uint64_t write_addr,
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_read_block_async(uint64_t *pread_buffer, uint64_t read_addr,
-        uint32_t block_size, uint32_t number_of_blocks, sdmmc_cb_fun
-        xfer_done_call_back);
+int32_t sdmmc_read_block_async(uint32_t ctrl, uint64_t *pread_buffer,
+        uint64_t read_addr, uint32_t block_size, uint32_t number_of_blocks,
+        sdmmc_cb_fun xfer_done_call_back);
 
 /**
  * @brief Performs a single or multi-block write to a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl             Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pwrite_buffer    Pointer to the buffer containing the data to be written.
  * @param[in] write_addr       The SD/eMMC address to which the data should be written.
  * @param[in] block_size       The size (in bytes) of each block to be written.
@@ -226,14 +239,15 @@ int32_t sdmmc_read_block_async(uint64_t *pread_buffer, uint64_t read_addr,
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_write_block_async(uint64_t *pwrite_buffer, uint64_t write_addr,
-        uint32_t block_size, uint32_t number_of_blocks, sdmmc_cb_fun
-        xfer_done_call_back);
+int32_t sdmmc_write_block_async(uint32_t ctrl, uint64_t *pwrite_buffer,
+        uint64_t write_addr, uint32_t block_size, uint32_t number_of_blocks,
+        sdmmc_cb_fun xfer_done_call_back);
 
 /**
  * @brief Performs the initialization sequence on the card.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl        Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] ptr_sec_num Pointer to the variable where the sector number will be stored.
  *
  * @return
@@ -241,16 +255,18 @@ int32_t sdmmc_write_block_async(uint64_t *pwrite_buffer, uint64_t write_addr,
  * - -EIO:    Card initialization failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_init_card(uint64_t *ptr_sec_num);
+int32_t sdmmc_init_card(uint32_t ctrl, uint64_t *ptr_sec_num);
 
 /**
  * @brief Checks whether a card is detected.
+ *
+ * @param[in] ctrl Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  *
  * @return
  * - 1: Card is detected.
  * - 0: Card is not detected.
  */
-uint32_t sdmmc_is_card_present(void);
+uint32_t sdmmc_is_card_present(uint32_t ctrl);
 
 /**
  * @}

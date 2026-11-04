@@ -155,13 +155,23 @@ int32_t sdmmc_reset_configs(void);
 void sdmmc_init_configs(uint32_t emmc_bus_width, uint32_t def_speed);
 
 /**
+ * @brief Select the controller register window used by the low-level accessors.
+ *
+ * @param[in] base Base address of the controller to program.
+ */
+void sdmmc_ll_set_base(uint32_t base);
+
+/**
  * @brief Resets the sdmmc peripheral.
+ *
+ * @param[in] ctrl Controller index. 0 is the only controller on SM.
+ *                 On KM, 0 is mmc0 and 1 is mmc1.
  *
  * @return
  *  - CTRL_CONFIG_PASS , on reset success.
  *  - CTRL_CONFIG_FAIL , on reset fail.
  */
-int32_t sdmmc_reset_per0(void);
+int32_t sdmmc_reset_per0(uint32_t ctrl);
 
 /**
  * @brief Configures the sdmmc combo-phy.

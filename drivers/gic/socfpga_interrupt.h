@@ -170,8 +170,11 @@ typedef enum {
     IO96B0_DBE_IRQ, /*!< IO96B0 ECC interrupt (correctable and uncorrectable) */
 
     /*SDMMC/NAND interrupts*/
-    SDMMC_IRQ = 128, /*!< SDMMC Interrupt */
-    NAND_IRQ, /*!< NAND Interrupt */
+    SDMMC_IRQ = 128, /*!< SDMMC controller 0 */
+#ifdef AGILEX27
+    SDMMC1_IRQ = 129, /*!< SDMMC controller 1 */
+#endif
+    NAND_IRQ = 129, /*!< NAND Interrupt */
     NAND_SYS_WAKE_IRQ, /*!< NAND System Wake Interrupt */
 
     /*SPI interrupts*/

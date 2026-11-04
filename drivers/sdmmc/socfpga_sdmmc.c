@@ -61,6 +61,7 @@
 #include "socfpga_cache.h"
 #include "socfpga_interrupt.h"
 #include "socfpga_sdmmc_ll.h"
+#include "socfpga_sdmmc_reg.h"
 #include "socfpga_sdmmc.h"
 
 /*
@@ -137,13 +138,8 @@ static int32_t sdmmc_setup_host(void);
 
 static void sdmmc_wait_xfer_done(void);
 void sdmmc_irq_handler(void *data);
+static void sdmmc_irq_handle_active(void);
 static void sdmmc_wait_cmd_done(void);
-
-static card_data_t *pcard_specific_data;
-static card_data_t card_data;
-
-static osal_semaphore_def_t osal_def_xfer;
-static osal_semaphore_def_t osal_def_cmd;
 
 struct sdmmc_context
 {
@@ -157,10 +153,59 @@ struct sdmmc_context
     uint32_t dev_type;
 };
 
-static struct sdmmc_context sdmmc_descriptor;
+struct sdmmc_port
+{
+    uint32_t base;
+    socfpga_hpu_interrupt_t irq;
+    struct sdmmc_context ctx;
+    card_data_t card;
+    osal_semaphore_def_t sem_def_xfer;
+    osal_semaphore_def_t sem_def_cmd;
+    bool irq_ready;
+};
 
-int32_t sdmmc_read_block_async(uint64_t *pread_buffer, uint64_t read_addr,
-        uint32_t block_size, uint32_t number_of_blocks,
+#ifdef AGILEX27
+#define SDMMC_PORT_COUNT    2U
+#else
+#define SDMMC_PORT_COUNT    1U
+#endif
+
+static struct sdmmc_port sdmmc_port[SDMMC_PORT_COUNT] =
+{
+    {
+        .base = SDMMC0_BASE_ADDR,
+        .irq = SDMMC_IRQ,
+    },
+#ifdef AGILEX27
+    {
+        .base = SDMMC1_BASE_ADDR,
+        .irq = SDMMC1_IRQ,
+    },
+#endif
+};
+
+static struct sdmmc_port *sdmmc_active;
+static uint32_t sdmmc_active_ctrl;
+static card_data_t *pcard_specific_data;
+
+#define sdmmc_descriptor    (sdmmc_active->ctx)
+
+/* Point the shared command path at one controller. Calls run one at a time. */
+static int32_t sdmmc_select(uint32_t ctrl)
+{
+    if (ctrl >= SDMMC_PORT_COUNT)
+    {
+        return -EINVAL;
+    }
+    sdmmc_active_ctrl = ctrl;
+    sdmmc_active = &sdmmc_port[ctrl];
+    sdmmc_ll_set_base(sdmmc_active->base);
+    pcard_specific_data = &sdmmc_active->card;
+    return 0;
+}
+
+int32_t sdmmc_read_block_async(uint32_t ctrl, uint64_t *pread_buffer,
+        uint64_t read_addr, uint32_t block_size, uint32_t number_of_blocks,
         sdmmc_cb_fun xfer_done_call_back)
 {
     cmd_parameters_t *pcmd;
@@ -168,6 +213,12 @@ int32_t sdmmc_read_block_async(uint64_t *pread_buffer, uint64_t read_addr,
     pcmd = &command_config;
     uint32_t req_desc_count;
     int32_t state;
+    int32_t ret = sdmmc_select(ctrl);
+
+    if (ret != 0)
+    {
+        return ret;
+    }
     sdmmc_descriptor.status_code = 0;
 
     sdmmc_descriptor.is_api_sync = false;
@@ -250,8 +301,8 @@ int32_t sdmmc_read_block_async(uint64_t *pread_buffer, uint64_t read_addr,
     }
 }
 
-int32_t sdmmc_read_block_sync(uint64_t *pread_buffer, uint64_t read_addr,
-        uint32_t block_size, uint32_t number_of_blocks)
+int32_t sdmmc_read_block_sync(uint32_t ctrl, uint64_t *pread_buffer,
+        uint64_t read_addr, uint32_t block_size, uint32_t number_of_blocks)
 {
     sdmmc_descriptor.is_api_sync = false;
     cmd_parameters_t *pcmd;
@@ -259,6 +310,12 @@ int32_t sdmmc_read_block_sync(uint64_t *pread_buffer, uint64_t read_addr,
     pcmd = &command_config;
     uint32_t req_desc_count;
     int32_t state;
+    int32_t ret = sdmmc_select(ctrl);
+
+    if (ret != 0)
+    {
+        return ret;
+    }
 
     sdmmc_descriptor.is_api_sync = true;
     if (block_size == 0U)
@@ -351,8 +408,8 @@ int32_t sdmmc_read_block_sync(uint64_t *pread_buffer, uint64_t read_addr,
     }
 }
 
-int32_t sdmmc_write_block_async(uint64_t *pwrite_buffer, uint64_t write_addr,
-        uint32_t block_size, uint32_t number_of_blocks,
+int32_t sdmmc_write_block_async(uint32_t ctrl, uint64_t *pwrite_buffer,
+        uint64_t write_addr, uint32_t block_size, uint32_t number_of_blocks,
         sdmmc_cb_fun xfer_done_call_back)
 {
     cmd_parameters_t *pcmd;
@@ -360,6 +417,12 @@ int32_t sdmmc_write_block_async(uint64_t *pwrite_buffer, uint64_t write_addr,
     pcmd = &command_config;
     uint32_t req_desc_count;
     int32_t state;
+    int32_t ret = sdmmc_select(ctrl);
+
+    if (ret != 0)
+    {
+        return ret;
+    }
 
     sdmmc_descriptor.is_api_sync = false;
     sdmmc_descriptor.xfer_call_back = xfer_done_call_back;
@@ -442,14 +505,20 @@ int32_t sdmmc_write_block_async(uint64_t *pwrite_buffer, uint64_t write_addr,
     return 0;
 }
 
-int32_t sdmmc_write_block_sync(uint64_t *pwrite_buffer, uint64_t write_addr,
-        uint32_t block_size, uint32_t number_of_blocks)
+int32_t sdmmc_write_block_sync(uint32_t ctrl, uint64_t *pwrite_buffer,
+        uint64_t write_addr, uint32_t block_size, uint32_t number_of_blocks)
 {
     cmd_parameters_t *pcmd;
     cmd_parameters_t command_config;
     pcmd = &command_config;
     uint32_t req_desc_count;
     int32_t state;
+    int32_t ret = sdmmc_select(ctrl);
+
+    if (ret != 0)
+    {
+        return ret;
+    }
 
     sdmmc_descriptor.is_api_sync = true;
     if (block_size == 0U)
@@ -542,24 +611,23 @@ int32_t sdmmc_write_block_sync(uint64_t *pwrite_buffer, uint64_t write_addr,
 }
 
 
-int32_t sdmmc_init_card(uint64_t *ptr_sec_num)
+int32_t sdmmc_init_card(uint32_t ctrl, uint64_t *ptr_sec_num)
 {
     int32_t ret;
     int32_t cmd_status;
     socfpga_interrupt_err_t intr_ret;
 
-    pcard_specific_data = &card_data;
-    if (pcard_specific_data == NULL)
-    {
-        return -EIO;
-    }
-
     if (ptr_sec_num == NULL)
     {
         return -EINVAL;
     }
+    ret = sdmmc_select(ctrl);
+    if (ret != 0)
+    {
+        return ret;
+    }
 
-    if (sdmmc_is_card_present() != SDMMC_IS_CARD_DET)
+    if (sdmmc_is_card_detected() != SDMMC_IS_CARD_DET)
     {
         ERROR("Device detection failed");
         return -EIO;
@@ -568,22 +636,33 @@ int32_t sdmmc_init_card(uint64_t *ptr_sec_num)
     sdmmc_descriptor.is_def_speed_supported = SUPPORT_DEF_SPEED;
     sdmmc_descriptor.dev_type = DEV_TYPE;
 
-    sdmmc_descriptor.semaphore_xfer = osal_semaphore_create(&osal_def_xfer);
-    sdmmc_descriptor.semaphore_cmd = osal_semaphore_create(&osal_def_cmd);
+    if (sdmmc_descriptor.semaphore_xfer == NULL)
+    {
+        sdmmc_descriptor.semaphore_xfer = osal_semaphore_create(
+                &sdmmc_active->sem_def_xfer);
+        sdmmc_descriptor.semaphore_cmd = osal_semaphore_create(
+                &sdmmc_active->sem_def_cmd);
+    }
     if ((sdmmc_descriptor.semaphore_xfer == NULL) ||
                 (sdmmc_descriptor.semaphore_cmd == NULL))
     {
         return -ENOMEM;
     }
-    intr_ret = interrupt_register_isr(SDMMC_IRQ, sdmmc_irq_handler, NULL);
-    if (intr_ret != ERR_OK)
+    if (!sdmmc_active->irq_ready)
     {
-        return -EIO;
-    }
-    intr_ret = interrupt_enable(SDMMC_IRQ, GIC_INTERRUPT_PRIORITY_SDMMC);
-    if (intr_ret != ERR_OK)
-    {
-        return -EIO;
+        intr_ret = interrupt_register_isr(sdmmc_active->irq, sdmmc_irq_handler,
+                sdmmc_active);
+        if (intr_ret != ERR_OK)
+        {
+            return -EIO;
+        }
+        intr_ret = interrupt_enable(sdmmc_active->irq,
+                GIC_INTERRUPT_PRIORITY_SDMMC);
+        if (intr_ret != ERR_OK)
+        {
+            return -EIO;
+        }
+        sdmmc_active->irq_ready = true;
     }
 
     ret = sdmmc_setup_host();
@@ -1145,7 +1224,7 @@ static int32_t sdmmc_setup_host(void)
        sdmmc at ATF configure dfi_interface_cfg to 1 through smc
      */
     int32_t ret = CTRL_CONFIG_PASS;
-    ret = sdmmc_reset_per0();
+    ret = sdmmc_reset_per0(sdmmc_active_ctrl);
     if (ret != CTRL_CONFIG_PASS)
     {
         return ret;
@@ -1164,11 +1243,6 @@ static int32_t sdmmc_setup_host(void)
     sdmmc_init_configs(sdmmc_descriptor.dev_type,
             sdmmc_descriptor.is_def_speed_supported);
     return ret;
-}
-
-uint32_t sdmmc_is_card_present(void)
-{
-    return sdmmc_is_card_detected();
 }
 
 static void sdmmc_wait_xfer_done(void)
@@ -1193,7 +1267,20 @@ static void sdmmc_wait_cmd_done(void)
 
 void sdmmc_irq_handler(void *data)
 {
-    (void)data;
+    struct sdmmc_port *saved_port = sdmmc_active;
+
+    sdmmc_active = (struct sdmmc_port *)data;
+    sdmmc_ll_set_base(sdmmc_active->base);
+    sdmmc_irq_handle_active();
+    sdmmc_active = saved_port;
+    if (saved_port != NULL)
+    {
+        sdmmc_ll_set_base(saved_port->base);
+    }
+}
+
+static void sdmmc_irq_handle_active(void)
+{
     uint32_t volatile int_status = sdmmc_get_int_status();
     sdmmc_disable_int();
     sdmmc_clear_int();
@@ -1285,4 +1372,13 @@ void sdmmc_irq_handler(void *data)
             break;
     }
 #endif
+}
+
+uint32_t sdmmc_is_card_present(uint32_t ctrl)
+{
+    if (sdmmc_select(ctrl) != 0)
+    {
+        return 0U;
+    }
+    return sdmmc_is_card_detected();
 }

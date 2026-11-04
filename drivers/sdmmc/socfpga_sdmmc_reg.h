@@ -11,11 +11,15 @@
 #define __SDMMC_REG_H__
 
 #ifdef AGILEX27
-#define SRS_BASE_ADDR    0x09000000U
-#define HRS_BASE_ADDR    0x09000000U
+/* KM has two SD6HC controllers. Host and PHY registers share one window. */
+#define SDMMC0_BASE_ADDR    0x09000000U
+#define SDMMC1_BASE_ADDR    0x09004000U
+#define SRS_BASE_ADDR       SDMMC0_BASE_ADDR
+#define HRS_BASE_ADDR       SDMMC0_BASE_ADDR
 #else
-#define SRS_BASE_ADDR    0x10808000U
-#define HRS_BASE_ADDR    0x10808000U
+#define SDMMC0_BASE_ADDR    0x10808000U
+#define SRS_BASE_ADDR       SDMMC0_BASE_ADDR
+#define HRS_BASE_ADDR       SDMMC0_BASE_ADDR
 #endif
 
 

@@ -22,10 +22,10 @@
  * This sample demonstrates the use of the SD/eMMC driver to perform block-level
  * read and write operations. It writes a pattern of data to a specified logical
  * block address (LBA), reads it back from the same address, and verifies the
- * correctness of the data.
+ * correctness of the data. On KM it runs that test on mmc0 and mmc1.
  *
  * @section sdmmc_pre Prerequisites
- * - An SD card or eMMC device is present in the system
+ * - An SD card or eMMC device is present on each controller under test
  *
  * @section sdmmc_howto How to Run
  * - Follow the common README for build and flashing instructions.
@@ -41,6 +41,7 @@
 
 #include <string.h>
 #include <stdint.h>
+#include <errno.h>
 #include "FreeRTOSConfig.h"
 #include "FreeRTOS.h"
 #include "osal.h"
@@ -80,7 +81,7 @@ static void wait_xfer_done()
 #endif
 
 
-void sdmmc_task(void)
+static int32_t test_controller(uint32_t ctrl, uint8_t symbol)
 {
     int32_t status;
     uint64_t sector_count = 0UL;
@@ -89,35 +90,35 @@ void sdmmc_task(void)
     uint32_t block_size = BLK_SIZE;
     uint32_t number_of_blocks = BLK_CNT;
 
-    xfer_lock = osal_semaphore_create(&osal_def_xfer);
-
-    status = sdmmc_init_card(&sector_count);
-    PRINT("\rInitializing the card...\r");
+    PRINT("SDMMC controller %u", ctrl);
+    status = sdmmc_init_card(ctrl, &sector_count);
+    PRINT("Initializing the card");
     if (status != 0)
     {
-        PRINT("\rCard initialization failed with status: %u\r", status);
-        return;
+        PRINT("Card initialization failed with status: %d", status);
+        return status;
     }
     PRINT("Card initialized successfully");
     PRINT("Sector Count -> %lu", sector_count);
 
-    memset(write_buffer, SYMBOL, 512 * BLK_CNT);
+    memset(write_buffer, symbol, 512 * BLK_CNT);
+    memset(read_buffer, 0, 512 * BLK_CNT);
 
     /* Do cache write back to reflect the buffer content in physical memory */
     cache_force_write_back((uint64_t *)write_buffer, block_size *
             number_of_blocks);
 
-    PRINT("\rWriting data to the card...\r");
+    PRINT("Writing data to the card");
 #if USE_SYNC
-    xfer_resp = sdmmc_write_block_sync((uint64_t *)write_buffer, write_address,
-            block_size, number_of_blocks);
+    xfer_resp = sdmmc_write_block_sync(ctrl, (uint64_t *)write_buffer,
+            write_address, block_size, number_of_blocks);
 #else
-    status = sdmmc_write_block_async((uint64_t *)write_buffer, write_address,
-            block_size, number_of_blocks, sdmmc_cb);
+    status = sdmmc_write_block_async(ctrl, (uint64_t *)write_buffer,
+            write_address, block_size, number_of_blocks, sdmmc_cb);
     if (status != 0)
     {
         ERROR("Card write failed with status: %d", status);
-        return;
+        return status;
     }
     wait_xfer_done();
 #endif
@@ -125,28 +126,28 @@ void sdmmc_task(void)
     if (xfer_resp != 0)
     {
         ERROR("Card write failed with status: %d", xfer_resp);
-        return;
+        return xfer_resp;
     }
 
-    PRINT("\rData written to the card successfully\r");
+    PRINT("Data written to the card successfully");
 
     cache_force_write_back((uint64_t *)read_buffer, block_size *
             number_of_blocks);
     cache_force_invalidate((uint64_t *)read_buffer, block_size *
             number_of_blocks);
 
-    PRINT("\rReading data from the card...\r");
+    PRINT("Reading data from the card");
 #if USE_SYNC
-    xfer_resp = sdmmc_read_block_sync((uint64_t *)read_buffer, read_address,
-            block_size, number_of_blocks);
+    xfer_resp = sdmmc_read_block_sync(ctrl, (uint64_t *)read_buffer,
+            read_address, block_size, number_of_blocks);
 #else
-    status = sdmmc_read_block_async((uint64_t *)read_buffer, read_address,
+    status = sdmmc_read_block_async(ctrl, (uint64_t *)read_buffer, read_address,
             block_size, number_of_blocks, sdmmc_cb);
 
     if (status != 0)
     {
         ERROR("Card read failed with status: %d", status);
-        return;
+        return status;
     }
     wait_xfer_done();
 #endif
@@ -154,7 +155,7 @@ void sdmmc_task(void)
     if (xfer_resp != 0)
     {
         ERROR("Card read failed with status: %d", xfer_resp);
-        return;
+        return xfer_resp;
     }
     PRINT("Data read from the card successfully");
 
@@ -162,13 +163,13 @@ void sdmmc_task(void)
     cache_force_invalidate((uint64_t *)read_buffer, block_size *
             number_of_blocks);
 
-
-    PRINT("Validating data...");
+    PRINT("Validating data");
     if (memcmp(write_buffer, read_buffer, block_size * number_of_blocks) == 0)
     {
         PRINT("Data verification successful");
+        return 0;
     }
-    else
+
     {
         size_t total_bytes = block_size * number_of_blocks;
         for (size_t i = 0; i < total_bytes; i++)
@@ -181,5 +182,28 @@ void sdmmc_task(void)
             }
         }
     }
+    return -EIO;
+}
+
+void sdmmc_task(void)
+{
+    int32_t ctrl0_status;
+
+    xfer_lock = osal_semaphore_create(&osal_def_xfer);
+
+    /* Test SDMMC controller 0 for Agilex5 and Agilex27 both */
+    ctrl0_status = test_controller(SDMMC_CTRL0, SYMBOL);
+
+    PRINT("SDMMC controller 0 %s",
+            (ctrl0_status == 0) ? "passed" : "failed");
+
+    /* Test SDMMC controller 1 for Agilex27 */
+#ifdef AGILEX27
+    {
+        int32_t ctrl1_status = test_controller(SDMMC_CTRL1, 0x77);
+        PRINT("SDMMC controller 1 %s",
+                (ctrl1_status == 0) ? "passed" : "failed");
+    }
+#endif
     PRINT("SD/eMMC driver write - read example completed");
 }

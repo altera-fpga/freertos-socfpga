@@ -15,6 +15,22 @@
 #include "socfpga_sdmmc_reg.h"
 #include "socfpga_clk_mngr_reg.h"
 
+/*
+ * Register helpers below use SRS_BASE_ADDR and HRS_BASE_ADDR. Both controllers
+ * share one register map, so the active window is selected before each call.
+ */
+static uint32_t sdmmc_io_base = SDMMC0_BASE_ADDR;
+
+#undef SRS_BASE_ADDR
+#undef HRS_BASE_ADDR
+#define SRS_BASE_ADDR    sdmmc_io_base
+#define HRS_BASE_ADDR    sdmmc_io_base
+
+void sdmmc_ll_set_base(uint32_t base)
+{
+    sdmmc_io_base = base;
+}
+
 
 #define SINGLE_BLOCK              (0U)
 #define DATA_WRITE                (0U)
@@ -65,6 +81,9 @@
 #define RESET_SOFTPHY                (1U << 6U)
 #define RESET_SDMMC                  (1U << 7U)
 #define RESET_SDMMC_ECC              ((uint32_t)1 << 15U)
+/* KM PER0MODRST: SDMMC1_SOFTPHY_RESET is bit 8, SDMMC1_RESET is bit 9. */
+#define RESET_SDMMC1_SOFTPHY         (1U << 8U)
+#define RESET_SDMMC1                 (1U << 9U)
 #define IS_CARD_READY                ((uint32_t)1 << 31U)
 #define END_DESCRIPTOR               (1U << 1U)
 #define EN_DMA_INT                   (1U << 2U)
@@ -499,104 +518,94 @@ uint64_t sdmmc_read_sector_count(void)
     return sector_count;
 }
 
-/**
- * @brief Reset the sdmmc peripherel.
- */
-int32_t sdmmc_reset_per0(void)
+#ifndef SIMICS
+/* Assert a reset bit, release it, and wait until the bit reads clear. */
+static int32_t sdmmc_release_reset_bit(uint32_t bit)
 {
     uint32_t reg_add_val;
+    uint32_t count;
+
+    reg_add_val = RD_REG32(PER0MODRST_ADDR);
+    reg_add_val |= bit;
+    WR_REG32(PER0MODRST_ADDR, reg_add_val);
+
+    reg_add_val &= ~bit;
+    WR_REG32(PER0MODRST_ADDR, reg_add_val);
+    count = RESET_TIMEOUT;
+    while ((RD_REG32(PER0MODRST_ADDR) & bit) == bit)
+    {
+        if (count == 0U)
+        {
+            ERROR("RESET FAILED");
+            return CTRL_CONFIG_FAIL;
+        }
+        count--;
+    }
+    return CTRL_CONFIG_PASS;
+}
+#endif
+
+/**
+ * @brief Reset the sdmmc peripherel.
+ * Controller 0 uses soft-PHY bit 6, host bit 7, and the ECC bit.
+ * On KM, controller 1 uses soft-PHY bit 8 and host bit 9.
+ */
+int32_t sdmmc_reset_per0(uint32_t ctrl)
+{
+    uint32_t softphy = RESET_SOFTPHY;
+    uint32_t host = RESET_SDMMC;
+    uint32_t reg_add_val;
+
+#ifdef AGILEX27
+    if (ctrl != 0U)
+    {
+        softphy = RESET_SDMMC1_SOFTPHY;
+        host = RESET_SDMMC1;
+    }
+#else
+    (void)ctrl;
+#endif
 
 #ifdef SIMICS
-    /* SIMICS:
-     * Do not assert SoftPHY/SDMMC (busy-wait + clock reprogramming can stall the model and starve the idle-priority UART flush task). Release SoftPHY, SDMMC, and ECC from reset.
+    /*
+     * Do not assert reset. A busy-wait plus clock reprogramming stalls the
+     * model and starves the UART flush task. Release the bits instead.
      */
     reg_add_val = RD_REG32(PER0MODRST_ADDR);
-    reg_add_val &= ~(RESET_SOFTPHY | RESET_SDMMC | RESET_SDMMC_ECC);
+    reg_add_val &= ~(softphy | host);
+    if (ctrl == 0U)
+    {
+        reg_add_val &= ~RESET_SDMMC_ECC;
+    }
     WR_REG32(PER0MODRST_ADDR, reg_add_val);
     return CTRL_CONFIG_PASS;
 #else
-    uint32_t count = 0;
+    int32_t ret;
 
 #if SOFTPHY_CLK_200_MHZ
-    /*The clock gated to combo-phy is 200MHz instead of 800MHz.
-     * Dividing the combo-phy clock by 1 instead of 4
-     * to make the combo-phy to its optimal
-     * clock frequency.
-     */
-    reg_add_val = RD_REG32(PER0MODRST_ADDR);
-    /*Assert the sdmmc module reset signal*/
-    reg_add_val |= RESET_SOFTPHY;
-    reg_add_val |= RESET_SDMMC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    uint32_t read_val = RD_REG32(CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV);
-
-    /*divide the clock by 1*/
-    read_val &= ~(0x30000U);
-    WR_REG32((CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV), read_val);
+    if (ctrl == 0U)
+    {
+        /* Combo-PHY clock is 200 MHz here, so divide by 1 instead of 4. */
+        reg_add_val = RD_REG32(PER0MODRST_ADDR);
+        reg_add_val |= RESET_SOFTPHY | RESET_SDMMC;
+        WR_REG32(PER0MODRST_ADDR, reg_add_val);
+        reg_add_val = RD_REG32(CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV);
+        reg_add_val &= ~(0x30000U);
+        WR_REG32((CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV), reg_add_val);
+    }
 #endif
 
-    reg_add_val = RD_REG32(PER0MODRST_ADDR);
-    reg_add_val |= RESET_SOFTPHY;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-
-    reg_add_val &= ~RESET_SOFTPHY;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    /*Host requires some delay to reset*/
-    count = RESET_TIMEOUT;
-
-    while ((RD_REG32(PER0MODRST_ADDR) & RESET_SOFTPHY) == (1U << 6U))
+    ret = sdmmc_release_reset_bit(softphy);
+    if (ret != CTRL_CONFIG_PASS)
     {
-        if (count == 0U)
-        {
-            ERROR("RESET FAILED");
-            return CTRL_CONFIG_FAIL;
-        }
-        else
-        {
-            count--;
-        }
+        return ret;
     }
-
-    reg_add_val |= RESET_SDMMC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-
-    reg_add_val &= ~RESET_SDMMC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    /*Host requires some delay to reset*/
-    count = RESET_TIMEOUT;
-
-    while ((RD_REG32(PER0MODRST_ADDR) & RESET_SDMMC) == (1U << 7U))
+    ret = sdmmc_release_reset_bit(host);
+    if ((ret != CTRL_CONFIG_PASS) || (ctrl != 0U))
     {
-        if (count == 0U)
-        {
-            ERROR("RESET FAILED");
-            return CTRL_CONFIG_FAIL;
-        }
-        else
-        {
-            count--;
-        }
+        return ret;
     }
-
-    reg_add_val |= RESET_SDMMC_ECC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-
-    reg_add_val &= ~RESET_SDMMC_ECC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    while ((RD_REG32(PER0MODRST_ADDR) & RESET_SDMMC_ECC) ==
-            ((uint32_t)1U << 15U))
-    {
-        if (count == 0U)
-        {
-            ERROR("RESET FAILED");
-            return CTRL_CONFIG_FAIL;
-        }
-        else
-        {
-            count--;
-        }
-    }
-    return CTRL_CONFIG_PASS;
+    return sdmmc_release_reset_bit(RESET_SDMMC_ECC);
 #endif
 }
 

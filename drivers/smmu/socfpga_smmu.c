@@ -366,7 +366,12 @@ int32_t smmu_enable(void)
     smmu_prepare_page_tables_1tb();
     smmu_prepare_context_1tb();
 
+#ifdef AGILEX27
+    /* The DMAC masters use stream ID 0 on Agilex27 */
+    for (uint8_t i = 0U; i < (SMMU_MAX_STREAM_ID + 1U); i++)
+#else
     for (uint8_t i = 1U; i < (SMMU_MAX_STREAM_ID + 1U); i++)
+#endif
     {
         smmu_prepare_stream_table(i);
     }

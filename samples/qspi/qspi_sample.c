@@ -75,6 +75,12 @@ void init_test_data() {
 int qspi_task(void) {
     PRINT("QSPI flash driver example.");
     PRINT("Estimated Time for Completion: 50 Seconds.");
+#ifdef AGILEX27
+    PRINT("xSPI data lanes: %d", XSPI_DATA_LANES);
+#if XSPI_DATA_LANES == XSPI_DATA_LANES_8
+    PRINT("xSPI octal mode: %d", XSPI_OCTAL_MODE);
+#endif
+#endif
     int status;
     flash_handle_t flash_handle;
 

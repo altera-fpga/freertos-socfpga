@@ -17,10 +17,78 @@
 #include "osal_log.h"
 
 #define XSPI_READ_CHUNK_SIZE  4096U
-#define XSPI_READ_4B_CMD      0x13U
-#define XSPI_PROGRAM_4B_CMD   0x12U
 #define XSPI_ERASE_4B_CMD     0x21U
+#define XSPI_SFDP_DUMMY_CYCLES        8U
+
+#if XSPI_DATA_LANES == XSPI_DATA_LANES_1
+#define XSPI_READ_4B_CMD              0x13U
+#define XSPI_READ_DUMMY_CYCLES        0U
+#define XSPI_READ_DATA_IOS            XSPI_IO_SINGLE
+#define XSPI_PROGRAM_4B_CMD           0x12U
+#define XSPI_PROGRAM_DATA_IOS         XSPI_IO_SINGLE
+#elif XSPI_DATA_LANES == XSPI_DATA_LANES_2
+/* No common 4-byte dual-input program opcode exists, so programs stay 1-1-1 */
+#define XSPI_READ_4B_CMD              0x3CU
+#define XSPI_READ_DUMMY_CYCLES        8U
+#define XSPI_READ_DATA_IOS            XSPI_IO_DUAL
+#define XSPI_PROGRAM_4B_CMD           0x12U
+#define XSPI_PROGRAM_DATA_IOS         XSPI_IO_SINGLE
+#elif XSPI_DATA_LANES == XSPI_DATA_LANES_4
+#define XSPI_READ_4B_CMD              0x6CU
+#define XSPI_READ_DUMMY_CYCLES        8U
+#define XSPI_READ_DATA_IOS            XSPI_IO_QUAD
+#define XSPI_PROGRAM_4B_CMD           0x34U
+#define XSPI_PROGRAM_DATA_IOS         XSPI_IO_QUAD
+#define XSPI_READ_SR2_CMD             0x35U
+#define XSPI_WRITE_SR2_CMD            0x31U
+#define XSPI_SR2_QE                   0x02U
+#elif XSPI_OCTAL_MODE == XSPI_OCTAL_MODE_118
+/* Micron octal output fast read / octal input fast program, 4-byte address */
+#define XSPI_READ_4B_CMD              0x7CU
+#define XSPI_READ_DUMMY_CYCLES        8U
+#define XSPI_READ_DATA_IOS            XSPI_IO_OCTAL
+#define XSPI_PROGRAM_4B_CMD           0x84U
+#define XSPI_PROGRAM_DATA_IOS         XSPI_IO_OCTAL
+#else
+#define XSPI_USE_OPI                  1
+/* MX25UM51245G STR OPI; 20 dummy cycles is the CR2 0x300 power-on default */
+#define XSPI_READ_4B_CMD              0xECU
+#define XSPI_READ_DUMMY_CYCLES        20U
+#define XSPI_READ_DATA_IOS            XSPI_IO_OCTAL
+#define XSPI_PROGRAM_4B_CMD           0x12U
+#define XSPI_PROGRAM_DATA_IOS         XSPI_IO_OCTAL
+#define XSPI_WRITE_CR2_CMD            0x72U
+#define XSPI_READ_CR2_CMD             0x71U
+#define XSPI_CR2_MODE_ADDR            0x00000000U
+#define XSPI_CR2_MODE_SPI             0x00U
+#define XSPI_CR2_MODE_STR_OPI         0x01U
+#define XSPI_OPI_REG_DUMMY_CYCLES     4U
+#define XSPI_OPI_SFDP_DUMMY_CYCLES    20U
+#endif
+
+#ifndef XSPI_USE_OPI
+#define XSPI_USE_OPI                  0
+#endif
+
 static uint32_t xspi_current_bank = UINT32_MAX;
+static uint8_t xspi_flash_ios = XSPI_IO_SINGLE;
+
+/* OPI register commands carry a 4-byte zero address and, for reads, dummy cycles */
+static uint8_t xspi_reg_addr_bytes(void)
+{
+    return (xspi_flash_ios == XSPI_IO_OCTAL) ? 4U : 0U;
+}
+
+static uint8_t xspi_reg_dummy_cycles(void)
+{
+#if XSPI_USE_OPI
+    if (xspi_flash_ios == XSPI_IO_OCTAL)
+    {
+        return XSPI_OPI_REG_DUMMY_CYCLES;
+    }
+#endif
+    return 0U;
+}
 #else
 static uint32_t prev_bank_addr = 0x00;
 #endif
@@ -182,13 +250,122 @@ void qspi_isr(void *pparam){
 #endif
 
 #ifdef AGILEX27
+#if XSPI_DATA_LANES == XSPI_DATA_LANES_4
+/**
+ * @brief Set the flash Quad Enable bit so IO2/IO3 carry data
+ */
+static int32_t xspi_quad_enable(void)
+{
+    uint32_t sr2 = 0U;
+
+    if (qspi_send_flash_readcmd(XSPI_READ_SR2_CMD, 1U, &sr2) != QSPI_OK)
+    {
+        return QSPI_ERROR;
+    }
+    if ((sr2 & XSPI_SR2_QE) != 0U)
+    {
+        return QSPI_OK;
+    }
+
+    sr2 |= XSPI_SR2_QE;
+    if ((qspi_send_flashcmd(QSPI_WRITE_ENABLE_CMD) != QSPI_OK) ||
+            (qspi_send_flash_writecmd(XSPI_WRITE_SR2_CMD, 1U, &sr2) !=
+            QSPI_OK) ||
+            (qspi_wait_for_eraseand_program() != QSPI_OK) ||
+            (qspi_send_flash_readcmd(XSPI_READ_SR2_CMD, 1U, &sr2) !=
+            QSPI_OK))
+    {
+        return QSPI_ERROR;
+    }
+    /* Parts without SR2 (e.g. Micron N25Q, the Simics M25Pxx model) need no QE */
+    if ((sr2 & XSPI_SR2_QE) == 0U)
+    {
+        WARN("Flash QE bit not set (SR2 0x%x), continuing", sr2);
+    }
+    return QSPI_OK;
+}
+#endif
+
+#if XSPI_USE_OPI
+/**
+ * @brief Write the CR2 mode register in the current flash protocol
+ */
+static int32_t xspi_write_cr2_mode(uint8_t mode)
+{
+    if (qspi_send_flashcmd(QSPI_WRITE_ENABLE_CMD) != QSPI_OK)
+    {
+        return QSPI_ERROR;
+    }
+    return qspi_xspi_transfer(XSPI_WRITE_CR2_CMD, XSPI_CR2_MODE_ADDR, 4U, 0U,
+            xspi_flash_ios, &mode, 1U, false) == 0 ? QSPI_OK : QSPI_ERROR;
+}
+
+/**
+ * @brief Switch the flash and the controller to 8S-8S-8S
+ */
+static int32_t xspi_enter_octal(void)
+{
+    uint8_t mode = 0U;
+
+    if (xspi_write_cr2_mode(XSPI_CR2_MODE_STR_OPI) != QSPI_OK)
+    {
+        return QSPI_ERROR;
+    }
+    qspi_xspi_set_cmd_ios(XSPI_IO_OCTAL, true);
+    xspi_flash_ios = XSPI_IO_OCTAL;
+
+    if ((qspi_xspi_transfer(XSPI_READ_CR2_CMD, XSPI_CR2_MODE_ADDR, 4U,
+            XSPI_OPI_REG_DUMMY_CYCLES, XSPI_IO_OCTAL, &mode, 1U,
+            true) != 0) || (mode != XSPI_CR2_MODE_STR_OPI))
+    {
+        qspi_xspi_set_cmd_ios(XSPI_IO_SINGLE, false);
+        xspi_flash_ios = XSPI_IO_SINGLE;
+        ERROR("Flash did not enter octal STR mode, CR2 0x%x", mode);
+        return QSPI_ERROR;
+    }
+    return QSPI_OK;
+}
+
+/**
+ * @brief Return the flash and the controller to 1S-1S-1S
+ */
+static int32_t xspi_exit_octal(void)
+{
+    if (xspi_flash_ios != XSPI_IO_OCTAL)
+    {
+        return QSPI_OK;
+    }
+    if (xspi_write_cr2_mode(XSPI_CR2_MODE_SPI) != QSPI_OK)
+    {
+        return QSPI_ERROR;
+    }
+    qspi_xspi_set_cmd_ios(XSPI_IO_SINGLE, false);
+    xspi_flash_ios = XSPI_IO_SINGLE;
+    return QSPI_OK;
+}
+#endif
+
 /**
  * @brief Initialize QSPI interface
  */
 int32_t qspi_init(qspi_descriptor_t *qspi_handle)
 {
     (void)qspi_handle;
-    return qspi_xspi_init() == 0 ? QSPI_OK : QSPI_ERROR;
+    if (qspi_xspi_init() != 0)
+    {
+        return QSPI_ERROR;
+    }
+#if XSPI_DATA_LANES == XSPI_DATA_LANES_4
+    return xspi_quad_enable();
+#elif XSPI_USE_OPI
+    if (xspi_flash_ios == XSPI_IO_OCTAL)
+    {
+        return QSPI_OK;
+    }
+    return xspi_enter_octal();
+#else
+    return QSPI_OK;
+#endif
 }
 #else
 /**
@@ -280,8 +457,8 @@ static int32_t qspi_flash_cmd_helper(void)
  */
 int32_t qspi_send_flashcmd(uint32_t cmd)
 {
-    return qspi_xspi_transfer((uint8_t)cmd, 0U, 0U, 0U, NULL, 0U,
-            false) == 0 ? QSPI_OK : QSPI_ERROR;
+    return qspi_xspi_transfer((uint8_t)cmd, 0U, 0U, 0U, xspi_flash_ios,
+            NULL, 0U, false) == 0 ? QSPI_OK : QSPI_ERROR;
 }
 #else
 /**
@@ -312,10 +489,19 @@ int32_t qspi_send_flashcmd(uint32_t cmd)
 int32_t qspi_read_sfdp(uint32_t address, uint8_t size, uint32_t *data)
 {
     uint8_t bytes[8] = { 0U };
+    uint8_t address_bytes = 3U;
+    uint8_t dummy_cycles = XSPI_SFDP_DUMMY_CYCLES;
 
+#if XSPI_USE_OPI
+    if (xspi_flash_ios == XSPI_IO_OCTAL)
+    {
+        address_bytes = 4U;
+        dummy_cycles = XSPI_OPI_SFDP_DUMMY_CYCLES;
+    }
+#endif
     if ((data == NULL) || (size == 0U) || (size > sizeof(bytes)) ||
-            (qspi_xspi_transfer(QSPI_READ_SFDP_CMD, address, 3U, 1U,
-            bytes, size, true) != 0))
+            (qspi_xspi_transfer(QSPI_READ_SFDP_CMD, address, address_bytes,
+            dummy_cycles, xspi_flash_ios, bytes, size, true) != 0))
     {
         return QSPI_ERROR;
     }
@@ -384,8 +570,9 @@ int32_t qspi_send_flash_writecmd(uint8_t cmd, uint8_t numbytes, uint32_t *data)
         return QSPI_ERROR;
     }
     (void)memcpy(bytes, data, numbytes);
-    return qspi_xspi_transfer(cmd, 0U, 0U, 0U, bytes, numbytes,
-            false) == 0 ? QSPI_OK : QSPI_ERROR;
+    return qspi_xspi_transfer(cmd, 0U, xspi_reg_addr_bytes(), 0U,
+            xspi_flash_ios, bytes, numbytes, false) == 0 ?
+            QSPI_OK : QSPI_ERROR;
 }
 #else
 /**
@@ -425,7 +612,8 @@ int32_t qspi_send_flash_readcmd(uint8_t cmd, uint8_t numbytes, uint32_t *data)
     uint8_t bytes[8] = { 0U };
 
     if ((data == NULL) || (numbytes == 0U) || (numbytes > sizeof(bytes)) ||
-            (qspi_xspi_transfer(cmd, 0U, 0U, 0U, bytes, numbytes,
+            (qspi_xspi_transfer(cmd, 0U, xspi_reg_addr_bytes(),
+            xspi_reg_dummy_cycles(), xspi_flash_ios, bytes, numbytes,
             true) != 0))
     {
         return QSPI_ERROR;
@@ -556,8 +744,8 @@ int32_t qspi_wait_for_eraseand_program(void)
 int32_t qspi_erase(uint32_t address)
 {
     if ((qspi_send_flashcmd(QSPI_WRITE_ENABLE_CMD) != QSPI_OK) ||
-            (qspi_xspi_transfer(XSPI_ERASE_4B_CMD,
-            address, 4U, 0U, NULL, 0U, false) != 0) ||
+            (qspi_xspi_transfer(XSPI_ERASE_4B_CMD, address, 4U, 0U,
+            xspi_flash_ios, NULL, 0U, false) != 0) ||
             (qspi_wait_for_eraseand_program() != QSPI_OK))
     {
         return QSPI_ERROR;
@@ -895,7 +1083,7 @@ int32_t qspi_indirect_write(uint32_t address, uint8_t *data, uint32_t size,
 
         if ((qspi_send_flashcmd(QSPI_WRITE_ENABLE_CMD) != QSPI_OK) ||
             (qspi_xspi_transfer(XSPI_PROGRAM_4B_CMD, address, 4U, 0U,
-                &data[written], chunk, false) != 0) ||
+                XSPI_PROGRAM_DATA_IOS, &data[written], chunk, false) != 0) ||
                 (qspi_wait_for_eraseand_program() != QSPI_OK) ||
                 (qspi_send_flashcmd(QSPI_WRITE_DISABLE_CMD) != QSPI_OK))
         {
@@ -1239,8 +1427,9 @@ int32_t qspi_indirect_read(uint32_t address, uint8_t *buffer, uint32_t size,
             chunk = bank_remaining;
         }
 
-        if (qspi_xspi_transfer(XSPI_READ_4B_CMD, address, 4U, 0U,
-            &buffer[read], chunk, true) != 0)
+        if (qspi_xspi_transfer(XSPI_READ_4B_CMD, address, 4U,
+            XSPI_READ_DUMMY_CYCLES, XSPI_READ_DATA_IOS, &buffer[read],
+            chunk, true) != 0)
         {
             return QSPI_ERROR;
         }
@@ -1317,7 +1506,15 @@ int32_t qspi_indirect_read(uint32_t address, uint8_t *buffer, uint32_t size,
  */
 int32_t qspi_deinit(void)
 {
-    return qspi_is_busy() == 0U ? QSPI_OK : QSPI_BUSY;
+    if (qspi_is_busy() != 0U)
+    {
+        return QSPI_BUSY;
+    }
+#if XSPI_USE_OPI
+    return xspi_exit_octal();
+#else
+    return QSPI_OK;
+#endif
 }
 #else
 /**

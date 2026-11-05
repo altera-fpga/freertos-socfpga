@@ -47,7 +47,21 @@
 #define XSPI_MAGIC_NUMBER              0x6522U
 #define XSPI_TRANSFER_TIMEOUT_MS       5000U
 
+#define XSPI_P1_R3_CMD_EXT_POS         8U
+#define XSPI_P1_R3_CMD_POS             16U
+#define XSPI_P1_R3_MODE_BYTE           (1U << 24U)
+#define XSPI_P1_R3_ADDR_BYTES_POS      28U
+#define XSPI_P1_R4_ADDR_IOS_POS        0U
+#define XSPI_P1_R4_OPCODE_EXT_EN       (1U << 4U)
+#define XSPI_P1_R4_CMD_IOS_POS         8U
+#define XSPI_DSEQ_R3_DUMMY_POS         20U
+#define XSPI_DSEQ_DUMMY_MAX            63U
+#define XSPI_DSEQ_R4_DIR_WRITE         (1U << 4U)
+#define XSPI_DSEQ_R4_DATA_IOS_POS      8U
+
 static bool xspi_initialized;
+static uint8_t xspi_cmd_ios = XSPI_IO_SINGLE;
+static bool xspi_opcode_ext;
 static osal_semaphore_t xspi_irq_semaphore;
 static osal_semaphore_def_t xspi_irq_semaphore_mem;
 static volatile uint32_t xspi_irq_events;
@@ -132,7 +146,7 @@ static void xspi_trigger_command(const uint32_t command[6])
 }
 
 static void xspi_build_profile(uint32_t command[6], uint8_t opcode,
-        uint32_t address, uint8_t address_bytes, uint8_t dummy_bytes,
+        uint32_t address, uint8_t address_bytes, bool mode_byte,
         bool has_data)
 {
     uint64_t wide_address = address;
@@ -146,9 +160,23 @@ static void xspi_build_profile(uint32_t command[6], uint8_t opcode,
             ((uint32_t)((wide_address >> 24U) & 0xFFU) << 16U) |
             ((uint32_t)((wide_address >> 32U) & 0xFFU) << 24U);
     command[3] = (uint32_t)((wide_address >> 40U) & 0xFFU) |
-            ((uint32_t)opcode << 16U) |
-            (dummy_bytes != 0U ? (1U << 24U) : 0U) |
-            ((uint32_t)address_bytes << 28U);
+            ((uint32_t)opcode << XSPI_P1_R3_CMD_POS) |
+            (mode_byte ? XSPI_P1_R3_MODE_BYTE : 0U) |
+            ((uint32_t)address_bytes << XSPI_P1_R3_ADDR_BYTES_POS);
+    command[4] = ((uint32_t)xspi_cmd_ios << XSPI_P1_R4_ADDR_IOS_POS) |
+            ((uint32_t)xspi_cmd_ios << XSPI_P1_R4_CMD_IOS_POS);
+    if (xspi_opcode_ext)
+    {
+        /* Octal STR devices take the inverted opcode as the second byte */
+        command[3] |= (uint32_t)(uint8_t)~opcode << XSPI_P1_R3_CMD_EXT_POS;
+        command[4] |= XSPI_P1_R4_OPCODE_EXT_EN;
+    }
+}
+
+void qspi_xspi_set_cmd_ios(uint8_t cmd_ios, bool opcode_ext)
+{
+    xspi_cmd_ios = cmd_ios;
+    xspi_opcode_ext = opcode_ext;
 }
 
 static int32_t xspi_service_sdma(uint8_t *buffer, uint32_t size, bool read)
@@ -294,14 +322,22 @@ int32_t qspi_xspi_init(void)
 }
 
 int32_t qspi_xspi_transfer(uint8_t opcode, uint32_t address,
-        uint8_t address_bytes, uint8_t dummy_bytes, uint8_t *buffer,
-        uint32_t size, bool read)
+        uint8_t address_bytes, uint8_t dummy_cycles, uint8_t data_ios,
+        uint8_t *buffer, uint32_t size, bool read)
 {
     uint32_t command[6];
     uint32_t status;
+    /* The first dummy cycles are sent as a mode byte on the address lanes */
+    uint8_t mode_byte_cycles = (uint8_t)(8U >> xspi_cmd_ios);
+    bool mode_byte = (size != 0U) && (dummy_cycles >= mode_byte_cycles);
 
+    if (mode_byte)
+    {
+        dummy_cycles -= mode_byte_cycles;
+    }
     if (((size != 0U) && (buffer == NULL)) || (address_bytes > 6U) ||
-            (dummy_bytes > 7U) || (size > 0xFFFFU))
+            (dummy_cycles > XSPI_DSEQ_DUMMY_MAX) ||
+            (data_ios > XSPI_IO_OCTAL) || (size > 0xFFFFU))
     {
         return -1;
     }
@@ -328,23 +364,20 @@ int32_t qspi_xspi_transfer(uint8_t opcode, uint32_t address,
     xspi_irq_size = size;
     xspi_irq_read = read;
 
-    xspi_build_profile(command, opcode, address, address_bytes, dummy_bytes,
+    xspi_build_profile(command, opcode, address, address_bytes, mode_byte,
             size != 0U);
     xspi_trigger_command(command);
 
     if (size != 0U)
     {
-        if (dummy_bytes != 0U)
-        {
-            dummy_bytes--;
-        }
         memset(command, 0, sizeof(command));
         command[0] = XSPI_CMD_STIG_DONE_FLAG;
         command[1] = XSPI_CMD_INSTR_TYPE_DATA_SEQ;
         command[2] = (size & 0xFFFFU) << 16U;
         command[3] = ((size >> 16U) & 0xFFFFU) |
-                ((uint32_t)dummy_bytes * 8U << 20U);
-        command[4] = read ? 0U : (1U << 4U);
+                ((uint32_t)dummy_cycles << XSPI_DSEQ_R3_DUMMY_POS);
+        command[4] = ((uint32_t)data_ios << XSPI_DSEQ_R4_DATA_IOS_POS) |
+                (read ? 0U : XSPI_DSEQ_R4_DIR_WRITE);
         xspi_trigger_command(command);
 
         if (xspi_wait_event(XSPI_INTR_SDMA_TRIGGER) != 0)

@@ -347,6 +347,60 @@ void sdmmc_init_configs(uint32_t emmc_bus_width, uint32_t def_speed)
     config_phy_xfer_params();
 }
 
+int32_t sdmmc_set_host_clock(uint32_t def_speed)
+{
+    uint32_t srs10_reg_value;
+    uint32_t srs11_reg_value;
+    uint32_t freq_sel;
+    uint32_t i;
+
+    if ((def_speed != 0U) && (def_speed != 1U))
+    {
+        return CTRL_CONFIG_FAIL;
+    }
+
+    freq_sel = (def_speed == 1U) ? FREQ_SEL_25MHz : FREQ_SEL_50MHz;
+
+    /* SD clock must be off before the divider changes. */
+    srs11_reg_value = RD_REG32(SRS_BASE_ADDR + SDMMC_SRS11);
+    srs11_reg_value &= ~(SDMMC_SRS11_SDCE_MASK | SDMMC_SRS11_SRDAT_MASK |
+            SDMMC_SRS11_SRCMD_MASK | SDMMC_SRS11_SRFA_MASK);
+    WR_REG32(SRS_BASE_ADDR + SDMMC_SRS11, srs11_reg_value);
+
+    srs11_reg_value &= ~SDMMC_SRS11_SDCFSL_MASK;
+    srs11_reg_value |= freq_sel << SDMMC_SRS11_SDCFSL_POS;
+    srs11_reg_value |= SDMMC_SRS11_ICE_MASK;
+    WR_REG32(SRS_BASE_ADDR + SDMMC_SRS11, srs11_reg_value);
+
+    for (i = 0U; i < 100000U; i++)
+    {
+        if ((RD_REG32(SRS_BASE_ADDR + SDMMC_SRS11) & SDMMC_SRS11_ICS_MASK) !=
+                0U)
+        {
+            break;
+        }
+    }
+    if ((RD_REG32(SRS_BASE_ADDR + SDMMC_SRS11) & SDMMC_SRS11_ICS_MASK) == 0U)
+    {
+        return CTRL_CONFIG_FAIL;
+    }
+
+    srs10_reg_value = RD_REG32(SRS_BASE_ADDR + SDMMC_SRS10);
+    srs10_reg_value &= ~SDMMC_SRS10_HSE_MASK;
+    if (def_speed == 0U)
+    {
+        srs10_reg_value |= HIGH_SPEED_MODE << SDMMC_SRS10_HSE_POS;
+    }
+    WR_REG32(SRS_BASE_ADDR + SDMMC_SRS10, srs10_reg_value);
+
+    srs11_reg_value = RD_REG32(SRS_BASE_ADDR + SDMMC_SRS11);
+    srs11_reg_value &= ~(SDMMC_SRS11_SRDAT_MASK | SDMMC_SRS11_SRCMD_MASK |
+            SDMMC_SRS11_SRFA_MASK);
+    srs11_reg_value |= SDMMC_SRS11_SDCE_MASK;
+    WR_REG32(SRS_BASE_ADDR + SDMMC_SRS11, srs11_reg_value);
+    return CTRL_CONFIG_PASS;
+}
+
 /**
  * @brief Parse and read relative card address from the response.
  */

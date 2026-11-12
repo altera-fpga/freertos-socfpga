@@ -20,9 +20,9 @@
  * @details
  * @section sdmmc_des Description
  * This sample demonstrates the use of the SD/eMMC driver to perform block-level
- * read and write operations. It writes a pattern of data to a specified logical
- * block address (LBA), reads it back from the same address, and verifies the
- * correctness of the data. On KM it runs that test on mmc0 and mmc1.
+ * read and write operations. On each controller it runs that check at default
+ * speed (25 MHz) and high speed (50 MHz). The selected speed is printed before
+ * each check. On KM it runs both speeds on mmc0 and mmc1.
  *
  * @section sdmmc_pre Prerequisites
  * - An SD card or eMMC device is present on each controller under test
@@ -81,28 +81,39 @@ static void wait_xfer_done()
 #endif
 
 
-static int32_t test_controller(uint32_t ctrl, uint8_t symbol)
+static int32_t test_r_w_ops(uint32_t ctrl, uint32_t speed, uint64_t block,
+        uint8_t symbol)
 {
     int32_t status;
-    uint64_t sector_count = 0UL;
-    uint64_t write_address = BLK_SIZE * BLK_NUM;
-    uint64_t read_address = BLK_SIZE * BLK_NUM;
+    uint64_t address = BLK_SIZE * block;
     uint32_t block_size = BLK_SIZE;
     uint32_t number_of_blocks = BLK_CNT;
+    const char *name;
+    unsigned mhz;
 
-    PRINT("SDMMC controller %u", ctrl);
-    status = sdmmc_init_card(ctrl, &sector_count);
-    PRINT("Initializing the card");
+    if (speed == DEF_SPEED_EN)
+    {
+        name = "default speed";
+        mhz = DEF_SPEED_MHZ;
+    }
+    else
+    {
+        name = "high speed";
+        mhz = HIGH_SPEED_MHZ;
+    }
+
+    PRINT(" ");
+    PRINT("==== controller %u, %s ====", (unsigned)ctrl, name);
+    status = sdmmc_set_host_speed(ctrl, speed);
     if (status != 0)
     {
-        PRINT("Card initialization failed with status: %d", status);
+        ERROR("  [FAIL] controller %u could not set %s", (unsigned)ctrl, name);
         return status;
     }
-    PRINT("Card initialized successfully");
-    PRINT("Sector Count -> %lu", sector_count);
+    PRINT("SDMMC speed set: %s, %u MHz host clock", name, mhz);
 
-    memset(write_buffer, symbol, 512 * BLK_CNT);
-    memset(read_buffer, 0, 512 * BLK_CNT);
+    memset(write_buffer, symbol, block_size * number_of_blocks);
+    memset(read_buffer, 0, block_size * number_of_blocks);
 
     /* Do cache write back to reflect the buffer content in physical memory */
     cache_force_write_back((uint64_t *)write_buffer, block_size *
@@ -111,10 +122,10 @@ static int32_t test_controller(uint32_t ctrl, uint8_t symbol)
     PRINT("Writing data to the card");
 #if USE_SYNC
     xfer_resp = sdmmc_write_block_sync(ctrl, (uint64_t *)write_buffer,
-            write_address, block_size, number_of_blocks);
+            address, block_size, number_of_blocks);
 #else
     status = sdmmc_write_block_async(ctrl, (uint64_t *)write_buffer,
-            write_address, block_size, number_of_blocks, sdmmc_cb);
+            address, block_size, number_of_blocks, sdmmc_cb);
     if (status != 0)
     {
         ERROR("Card write failed with status: %d", status);
@@ -139,9 +150,9 @@ static int32_t test_controller(uint32_t ctrl, uint8_t symbol)
     PRINT("Reading data from the card");
 #if USE_SYNC
     xfer_resp = sdmmc_read_block_sync(ctrl, (uint64_t *)read_buffer,
-            read_address, block_size, number_of_blocks);
+            address, block_size, number_of_blocks);
 #else
-    status = sdmmc_read_block_async(ctrl, (uint64_t *)read_buffer, read_address,
+    status = sdmmc_read_block_async(ctrl, (uint64_t *)read_buffer, address,
             block_size, number_of_blocks, sdmmc_cb);
 
     if (status != 0)
@@ -166,7 +177,8 @@ static int32_t test_controller(uint32_t ctrl, uint8_t symbol)
     PRINT("Validating data");
     if (memcmp(write_buffer, read_buffer, block_size * number_of_blocks) == 0)
     {
-        PRINT("Data verification successful");
+        PRINT("  [PASS] controller %u %s read matches write", (unsigned)ctrl,
+                name);
         return 0;
     }
 
@@ -185,6 +197,31 @@ static int32_t test_controller(uint32_t ctrl, uint8_t symbol)
     return -EIO;
 }
 
+static int32_t test_controller(uint32_t ctrl, uint8_t symbol)
+{
+    int32_t status;
+    uint64_t sector_count = 0UL;
+
+    PRINT("SDMMC controller %u", (unsigned)ctrl);
+    PRINT("Initializing the card");
+    status = sdmmc_init_card(ctrl, &sector_count);
+    if (status != 0)
+    {
+        PRINT("Card initialization failed with status: %d", status);
+        return status;
+    }
+    PRINT("Card initialized successfully");
+    PRINT("Sector Count -> %lu", sector_count);
+
+    status = test_r_w_ops(ctrl, DEF_SPEED_EN, BLK_NUM, symbol);
+    if (status != 0)
+    {
+        return status;
+    }
+    return test_r_w_ops(ctrl, DEF_SPEED_DI, BLK_NUM + 1U,
+            (uint8_t)(symbol ^ 0xFFU));
+}
+
 void sdmmc_task(void)
 {
     int32_t ctrl0_status;
@@ -198,6 +235,7 @@ void sdmmc_task(void)
             (ctrl0_status == 0) ? "passed" : "failed");
 
     /* Test SDMMC controller 1 for Agilex27 */
+    PRINT("=====================================");
 #ifdef AGILEX27
     {
         int32_t ctrl1_status = test_controller(SDMMC_CTRL1, 0x77);

@@ -75,9 +75,6 @@
 #else
 #define SDMMC_XFER_TIMEOUT_MS  OSAL_TIMEOUT_WAIT_FOREVER
 #endif
-#define DEF_SPEED_EN    1
-#define DEF_SPEED_DI    0
-
 #define DEV_TYPE_SD      0
 #define DEV_TYPE_EMMC    1
 
@@ -1243,6 +1240,27 @@ static int32_t sdmmc_setup_host(void)
     sdmmc_init_configs(sdmmc_descriptor.dev_type,
             sdmmc_descriptor.is_def_speed_supported);
     return ret;
+}
+
+int32_t sdmmc_set_host_speed(uint32_t ctrl, uint32_t speed)
+{
+    int32_t ret;
+
+    if ((speed != DEF_SPEED_EN) && (speed != DEF_SPEED_DI))
+    {
+        return -EINVAL;
+    }
+    ret = sdmmc_select(ctrl);
+    if (ret != 0)
+    {
+        return ret;
+    }
+    if (sdmmc_set_host_clock(speed) != CTRL_CONFIG_PASS)
+    {
+        return -EIO;
+    }
+    sdmmc_descriptor.is_def_speed_supported = speed;
+    return 0;
 }
 
 static void sdmmc_wait_xfer_done(void)

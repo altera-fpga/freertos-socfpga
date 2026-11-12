@@ -155,6 +155,13 @@ int32_t sdmmc_reset_configs(void);
 void sdmmc_init_configs(uint32_t emmc_bus_width, uint32_t def_speed);
 
 /**
+ * @brief Change the host clock after the card is initialized.
+ * @param[in] def_speed 1 for 25 MHz default speed, 0 for 50 MHz high speed.
+ * @return CTRL_CONFIG_PASS or CTRL_CONFIG_FAIL.
+ */
+int32_t sdmmc_set_host_clock(uint32_t def_speed);
+
+/**
  * @brief Select the controller register window used by the low-level accessors.
  *
  * @param[in] base Base address of the controller to program.

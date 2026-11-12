@@ -258,6 +258,39 @@ int32_t sdmmc_write_block_async(uint32_t ctrl, uint64_t *pwrite_buffer,
 int32_t sdmmc_init_card(uint32_t ctrl, uint64_t *ptr_sec_num);
 
 /**
+ * @brief Select the 25 MHz default-speed host clock.
+ */
+#define DEF_SPEED_EN    1U
+
+/**
+ * @brief Select the 50 MHz high-speed host clock.
+ */
+#define DEF_SPEED_DI    0U
+
+/**
+ * @brief Default-speed host clock, in MHz.
+ */
+#define DEF_SPEED_MHZ    25U
+
+/**
+ * @brief High-speed host clock, in MHz.
+ */
+#define HIGH_SPEED_MHZ    50U
+
+/**
+ * @brief Switch the host clock after sdmmc_init_card().
+ *
+ * @param[in] ctrl  Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
+ * @param[in] speed DEF_SPEED_EN or DEF_SPEED_DI.
+ *
+ * @return
+ * - 0:       Clock was updated.
+ * - -EINVAL: ctrl or speed is not valid.
+ * - -EIO:    The controller did not report a stable clock.
+ */
+int32_t sdmmc_set_host_speed(uint32_t ctrl, uint32_t speed);
+
+/**
  * @brief Checks whether a card is detected.
  *
  * @param[in] ctrl Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.

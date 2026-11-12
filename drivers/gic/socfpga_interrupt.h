@@ -53,7 +53,11 @@
  * @{
  */
 #define interrupt_min_interrupt_priority    14 /*!< Minimum interrupt priority for SoC FPGA.*/
+#ifdef AGILEX27
+#define MAX_SPI_HPU_INTERRUPT    1020U /*!< Maximum GICv3 interrupt ID supported */
+#else
 #define MAX_SPI_HPU_INTERRUPT    274U /*!< Maximum number of interrupts*/
+#endif
 /** @} */
 
 /**
@@ -325,8 +329,16 @@ typedef enum {
     /*ECC block interrupt*/
     ECC_DERR_INTR_N, /*!< ECC Double Error Interrupt Non-secure */
 
+#ifdef AGILEX27
+    /* Agilex27 HPS XSPI interrupt: GIC_SPI 260 + the SPI base ID of 32. */
+    HPS_XSPI_INTR = 292,
+
+    /*Maximum number of interrupts*/
+    MAX_HPU_SPI_INTERRUPT = MAX_SPI_HPU_INTERRUPT
+#else
     /*Maximum number of interrupts*/
     MAX_HPU_SPI_INTERRUPT /*!< Maximum number of HPU SPI interrupts */
+#endif
 } socfpga_hpu_interrupt_t;
 
 /**

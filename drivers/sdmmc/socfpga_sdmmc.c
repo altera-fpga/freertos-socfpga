@@ -1302,6 +1302,27 @@ int32_t sdmmc_set_host_speed(uint32_t ctrl, uint32_t speed)
     return 0;
 }
 
+int32_t sdmmc_get_card_type(uint32_t ctrl, uint32_t *card_type)
+{
+    int32_t ret;
+
+    if (card_type == NULL)
+    {
+        return -EINVAL;
+    }
+    ret = sdmmc_select(ctrl);
+    if (ret != 0)
+    {
+        return ret;
+    }
+    if (sdmmc_descriptor.dev_type != DEV_TYPE_SD)
+    {
+        return -ENOTSUP;
+    }
+    *card_type = pcard_specific_data->card_type;
+    return 0;
+}
+
 static void sdmmc_wait_xfer_done(void)
 {
     if (!osal_semaphore_wait(sdmmc_descriptor.semaphore_xfer,

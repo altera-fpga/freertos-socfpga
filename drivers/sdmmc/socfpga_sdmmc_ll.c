@@ -695,12 +695,13 @@ uint32_t sdmmc_is_card_ready(void)
 }
 
 /**
- * @brief Parse the response and check the card type.
+ * @brief Parse the OCR response and record SDHC or SDSC.
+ * CCS is bit 30. Bit 31 is the power-up ready bit.
  */
 void sd_get_card_type(card_data_t *pxcard)
 {
     pxcard->card_type = ((RD_REG32(SRS_BASE_ADDR + SDMMC_SRS04) &
-            ((uint32_t)1 << 31U)) == ((uint32_t)1 << 31U))
+            ((uint32_t)1U << 30U)) != 0U)
             ? SDHC_DETECTED : SDSC_DETECTED;
 }
 

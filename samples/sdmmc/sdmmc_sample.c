@@ -213,6 +213,25 @@ static int32_t test_controller(uint32_t ctrl, uint8_t symbol)
     PRINT("Card initialized successfully");
     PRINT("Sector Count -> %lu", sector_count);
 
+    {
+        uint32_t card_type = 0U;
+
+        status = sdmmc_get_card_type(ctrl, &card_type);
+        if (status == 0)
+        {
+            if (card_type == SDMMC_CARD_SDHC)
+            {
+                PRINT("  [PASS] controller %u card type SDHC", (unsigned)ctrl);
+            }
+            else
+            {
+                ERROR("  [FAIL] controller %u card type is SDSC",
+                        (unsigned)ctrl);
+                return -EIO;
+            }
+        }
+    }
+
     status = test_r_w_ops(ctrl, DEF_SPEED_EN, BLK_NUM, symbol);
     if (status != 0)
     {

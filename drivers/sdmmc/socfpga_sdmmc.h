@@ -258,6 +258,31 @@ int32_t sdmmc_write_block_async(uint32_t ctrl, uint64_t *pwrite_buffer,
 int32_t sdmmc_init_card(uint32_t ctrl, uint64_t *ptr_sec_num);
 
 /**
+ * @brief Card uses byte addressing. Capacity is at most 2 GB.
+ */
+#define SDMMC_CARD_SDSC    0U
+
+/**
+ * @brief Card uses block addressing. Capacity is above 2 GB.
+ */
+#define SDMMC_CARD_SDHC    1U
+
+/**
+ * @brief Read the card type stored by sdmmc_init_card().
+ *
+ * Valid after a successful SD init. An eMMC build has no SDHC bit.
+ *
+ * @param[in]  ctrl      Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
+ * @param[out] card_type SDMMC_CARD_SDHC or SDMMC_CARD_SDSC.
+ *
+ * @return
+ * - 0:        Type was stored.
+ * - -EINVAL:  ctrl or card_type is not valid.
+ * - -ENOTSUP: This build initialized an eMMC device.
+ */
+int32_t sdmmc_get_card_type(uint32_t ctrl, uint32_t *card_type);
+
+/**
  * @brief Select the 25 MHz default-speed host clock.
  */
 #define DEF_SPEED_EN    1U

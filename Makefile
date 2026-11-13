@@ -36,6 +36,12 @@ VENV_PIP_INSTALL := $(VENV_PIP) install $(PIP_PROXY) --no-cache-dir --timeout 12
 
 CMAKE_COMMAND = cmake
 
+# Colour Configurations
+ESC := $(shell printf '\033')
+YELLOW := $(ESC)[33m
+RED := $(ESC)[31m
+RESET := $(ESC)[0m
+
 #Doxygen output path
 DOXYGEN_PATH := docs
 
@@ -73,6 +79,17 @@ ifeq ($(origin PLATFORM),file)
 $(warning PLATFORM not specified, defaulting to SIMICS. Pass PLATFORM=SIMICS or PLATFORM=BOARD to select explicitly.)
 endif
 
+# SDMMC card compiled into the driver. Defaults to SD.
+SDMMC_DEV ?= SD
+ifeq ($(origin SDMMC_DEV),file)
+$(warning $(YELLOW)SDMMC_DEV not specified, defaulting to SD. Pass SDMMC_DEV=SD or SDMMC_DEV=EMMC to select explicitly.$(RESET))
+endif
+ifneq ($(SDMMC_DEV),SD)
+ifneq ($(SDMMC_DEV),EMMC)
+$(error $(RED)SDMMC_DEV must be SD or EMMC. Got '$(SDMMC_DEV)'$(RESET))
+endif
+endif
+
 #SMP config
 SMP ?= OFF
 
@@ -83,7 +100,7 @@ HSMP ?= OFF
 CORE_COUNT ?= 4
 
 #Common cmake configure arguments
-CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP) -DPLATFORM=$(PLATFORM)
+CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP) -DPLATFORM=$(PLATFORM) -DSDMMC_DEV=$(SDMMC_DEV)
 
 #demo path for hello world and demo applications
 DEMO_PATH := FreeRTOS/Demo/SOCFPGA/apps

@@ -82,8 +82,13 @@
  * 1 descriptor can handle up to 64KB of data
  */
 #define SDMMC_MAX_DESCRIPTOR    160U
-/* specify your device here */
+
+/* Selected by CMake/Make Build Flag SDMMC_DEV=SD/EMMC. */
+#if defined(SDMMC_DEV_EMMC)
+#define DEV_TYPE    DEV_TYPE_EMMC
+#else
 #define DEV_TYPE    DEV_TYPE_SD
+#endif
 
 /*INFO:
  * Driver supports High speed[speed upto 25 MBps at 50 MHz] and
@@ -632,6 +637,16 @@ int32_t sdmmc_init_card(uint32_t ctrl, uint64_t *ptr_sec_num)
 
     sdmmc_descriptor.is_def_speed_supported = SUPPORT_DEF_SPEED;
     sdmmc_descriptor.dev_type = DEV_TYPE;
+    {
+        static uint32_t card_logged;
+
+        if (card_logged == 0U)
+        {
+            PRINT("SDMMC card selected: %s",
+                    (DEV_TYPE == DEV_TYPE_EMMC) ? "eMMC" : "SD");
+            card_logged = 1U;
+        }
+    }
 
     if (sdmmc_descriptor.semaphore_xfer == NULL)
     {
@@ -1072,7 +1087,15 @@ static int32_t mmc_sel_card(cmd_parameters_t *pcmd)
     pcmd->argument = (SDMMC_SET_ADDR << SDMMC_ARG_MASK_REL_ADD);
     pcmd->command_index = SDMMC_CMD_SELECT_CARD;
     pcmd->data_xfer_present = SDMMC_DATA_XFER_NOT_PST;
+#ifdef SIMICS
+    /*
+     * R1b waits on Transfer Complete (DAT busy). Simics often only raises
+     * Command Complete for CMD7, so wait_xfer_done times out.
+     */
+    pcmd->response_type = SDMMC_SHORT_RESPONSE;
+#else
     pcmd->response_type = SDMMC_SHORT_RESPONSE_BUSY;
+#endif
     pcmd->id_check_enable = SDMMC_CMD_ID_CHECK_EN;
     pcmd->crc_check_enable = SDMMC_CMD_CRC_CHECK_EN;
     state = sdmmc_send_command(pcmd);
@@ -1080,7 +1103,11 @@ static int32_t mmc_sel_card(cmd_parameters_t *pcmd)
     {
         return state;
     }
+#ifdef SIMICS
+    sdmmc_wait_cmd_done();
+#else
     sdmmc_wait_xfer_done();
+#endif
     return sdmmc_descriptor.status_code;
 }
 
@@ -1198,7 +1225,15 @@ static int32_t mmc_switch_bus_width(cmd_parameters_t *pcmd)
     pcmd->argument = SDMMC_SET_EXT_BUS_WIDTH;
     pcmd->command_index = SDMMC_CMD_SWITCH;
     pcmd->data_xfer_present = SDMMC_DATA_XFER_NOT_PST;
+#ifdef SIMICS
+    /*
+     * R1b waits on Transfer Complete (DAT busy). Simics often only raises
+     * Command Complete for CMD6, so wait_xfer_done times out.
+     */
+    pcmd->response_type = SDMMC_SHORT_RESPONSE;
+#else
     pcmd->response_type = SDMMC_SHORT_RESPONSE_BUSY;
+#endif
     pcmd->id_check_enable = SDMMC_CMD_ID_CHECK_DI;
     pcmd->crc_check_enable = SDMMC_CMD_CRC_CHECK_DI;
     sdmmc_descriptor.is_api_sync = true;
@@ -1208,7 +1243,11 @@ static int32_t mmc_switch_bus_width(cmd_parameters_t *pcmd)
     {
         return state;
     }
+#ifdef SIMICS
+    sdmmc_wait_cmd_done();
+#else
     sdmmc_wait_xfer_done();
+#endif
     return sdmmc_descriptor.status_code;
 }
 #endif

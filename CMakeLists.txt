@@ -125,6 +125,22 @@ else()
     target_compile_definitions(socfpga_drivers PUBLIC SIMICS)
 endif()
 
+# SDMMC_DEV selects the card(SD/EMMC) init compiled into the SDMMC driver.
+if(NOT DEFINED SDMMC_DEV)
+    message(WARNING
+        "${Yellow}No SDMMC device specified. Defaulting SDMMC_DEV to SD.${ColourReset}")
+    set(SDMMC_DEV "SD" CACHE STRING "SD or EMMC" FORCE)
+endif()
+if(SDMMC_DEV STREQUAL "EMMC")
+    target_compile_definitions(socfpga_drivers PUBLIC SDMMC_DEV_EMMC)
+elseif(SDMMC_DEV STREQUAL "SD")
+    target_compile_definitions(socfpga_drivers PUBLIC SDMMC_DEV_SD)
+else()
+    message(FATAL_ERROR
+        "${Red}SDMMC_DEV must be SD or EMMC. Got '${SDMMC_DEV}'.${ColourReset}")
+endif()
+message(STATUS "SDMMC device : ${SDMMC_DEV}")
+
 get_property(driver_include_dirs TARGET socfpga_drivers PROPERTY INCLUDE_DIRECTORIES)
 target_include_directories(freertos_socfpga PUBLIC ${driver_include_dirs})
 

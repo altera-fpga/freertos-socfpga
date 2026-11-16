@@ -119,7 +119,12 @@ socfpga_interrupt_err_t interrupt_spi_enable(socfpga_hpu_interrupt_t id,
     uint32_t affinity = (uint32_t)gic_reg_get_cpu_affinity();
     uint32_t  gic_redis_id = (uint32_t)gic_get_redist_id(affinity);
 
+#ifdef AGILEX27
+    if (((uint32_t)id >= (uint32_t)SOCFPGA_MAX_SPI) ||
+            ((uint32_t)id < (uint32_t)SOCFPGA_SPI_START))
+#else
     if ((id > SOCFPGA_MAX_SPI) || (id < SOCFPGA_SPI_START))
+#endif
     {
         return ERR_SPI_ID;
     }
@@ -202,7 +207,11 @@ socfpga_interrupt_err_t interrupt_spi_disable(socfpga_hpu_interrupt_t id) {
 socfpga_interrupt_err_t interrupt_register_isr(socfpga_hpu_interrupt_t id,
         socfpga_interrupt_callback_t callback,
         void *user_data) {
+#ifdef AGILEX27
+    if ((uint32_t)id >= MAX_SPI_HPU_INTERRUPT)
+#else
     if (id > MAX_HPU_SPI_INTERRUPT)
+#endif
     {
         return ERR_SPI_ID;
     }

@@ -172,24 +172,10 @@ static void smmu_prepare_stream_table(uint8_t index)
     smmu_descriptors.stream_table[index].IMP_DEFINED_0 = 0xF;
     smmu_descriptors.stream_table[index].INSTCFG = 0x2;
 
-    if (index == SMMU_STREAM_ID_SDM &&
-            socfpga_platform_get_variant() == PLAT_AGILEX5_REVA)
-    {
-        /*
-         * Due to hardware limitation in the Agilex 5 A0 silicon, SDM SMMU
-         * initialization requires enabling the address translation. For other
-         * platforms, this translation is not required.
-         */
-            smmu_descriptors.stream_table[index].Config = SMMU_EN_S1_TRANS;
-            smmu_descriptors.stream_table[index].S1ContextPtr =
-                    (uint64_t)&smmu_descriptors.context_desc_512mb >> 6;
-    }
-    else
-    {
-        smmu_descriptors.stream_table[index].Config = SMMU_BYPASS_MODE;
-        smmu_descriptors.stream_table[index].S1ContextPtr =
-                (uint64_t)&smmu_descriptors.context_desc_1tb >> 6;
-    }
+    /* Agilex27 has no Agilex5 A0 SDM translation workaround or POR1 scratch register. */
+    smmu_descriptors.stream_table[index].Config = SMMU_BYPASS_MODE;
+    smmu_descriptors.stream_table[index].S1ContextPtr =
+            (uint64_t)&smmu_descriptors.context_desc_1tb >> 6;
     cache_force_write_back(&smmu_descriptors.stream_table[index],
             sizeof(stream_table_t));
 
@@ -359,7 +345,7 @@ int32_t smmu_enable(void)
     smmu_prepare_page_tables_1tb();
     smmu_prepare_context_1tb();
 
-    for (uint8_t i = 1U; i < (SMMU_MAX_STREAM_ID + 1U); i++)
+    for (uint8_t i = 0U; i < (SMMU_MAX_STREAM_ID + 1U); i++)
     {
         smmu_prepare_stream_table(i);
     }

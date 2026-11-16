@@ -165,17 +165,20 @@ typedef enum {
     DMA0COMMON_IRQ, /*!< DMA0 Common Interrupt */
     DMA0COMBINED_IRQ, /*!< DMA0 Combined Interrupt */
 
-    /*USB interrupts*/
-    USB_HOST_SYSTEM_ERR_IRQ = 124, /*!< USB Host System Error Interrupt */
-    USB0IRQ, /*!< USB0 Interrupt */
-    USB1IRQ, /*!< USB1 Interrupt */
+    /*USB interrupts — Agilex72/KM: GIC_SPI 90/91/92 → INTID 122/123/124 */
+    USB0IRQ = 122, /*!< USB OTG (DWC2) Interrupt */
+    USB_HOST_SYSTEM_ERR_IRQ = 123, /*!< USB Host System Error Interrupt */
+    USB1IRQ = 124, /*!< USB3.1 (DWC3/XHCI) Interrupt */
 
     /*MPFE interrupt*/
     IO96B0_DBE_IRQ, /*!< IO96B0 ECC interrupt (correctable and uncorrectable) */
 
     /*SDMMC/NAND interrupts*/
-    SDMMC_IRQ, /*!< SDMMC Interrupt */
-    NAND_IRQ, /*!< NAND Interrupt */
+    SDMMC_IRQ = 128, /*!< SDMMC controller 0 */
+#ifdef AGILEX27
+    SDMMC1_IRQ = 129, /*!< SDMMC controller 1 */
+#endif
+    NAND_IRQ = 129, /*!< NAND Interrupt */
     NAND_SYS_WAKE_IRQ, /*!< NAND System Wake Interrupt */
 
     /*SPI interrupts*/

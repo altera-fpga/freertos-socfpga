@@ -13,8 +13,8 @@
 #include <stdint.h>
 
 #define XHCI_EVENT_RING_TABLE_SZ    1U
-#define ERDP                        0x11001038U
-#define PORTSC                      0x11000420U
+/* ERDP/PORTSC are NOT fixed PA — use runtime/op base + USB3_ERDP_LO / PORTSC_REG_OFFSET.
+ * Old Agilex5 absolutes (0x11001038 / 0x11000420) are unmapped on KM (USBBASE 0x0d000000). */
 
 /*
  * @struct  xhci_trb_t
@@ -70,6 +70,7 @@ typedef struct __attribute__ ((packed))
     uint32_t trb_count;         /*!< Number of trbs in the event ring */
     xhci_trb_t *xer_enqueue_ptr;    /*!< xhci event ring enqueue pointer*/
     xhci_erst_entry_t *erst_ptr;      /* !< reference to xhci event ring segment table */
+    uint8_t xer_ccs;            /*!< Event ring Consumer Cycle State */
 
 } xer_event_ring_t;
 

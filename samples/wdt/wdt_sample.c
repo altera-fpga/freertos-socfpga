@@ -112,7 +112,7 @@ void wdt_task(void)
 
     PRINT("Configuring the WDT ...");
 
-    handle = wdt_open(0);
+    handle = wdt_open(WDT_INSTANCE);
     if (handle == NULL)
     {
         ERROR("Opening WDT instance failed");

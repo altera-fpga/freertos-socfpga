@@ -11,14 +11,17 @@
 
 
 /*Get base address*/
-#define GET_WDT_BASE_ADDRESS(instance)    ((uint32_t)(0x10D00200U + \
-    ((instance) * 0x100U)))
+#define GET_WDT_BASE_ADDRESS(instance)    ((uint32_t)(((instance) == 4U) ? \
+    0x0908D000U : (0x09078000U + ((instance) * 0x1000U))))
 
 /*Maximum watchdog instances*/
 #define MAX_WATCHDOG_INSTANCES                     5U
 
+/* Agilex27 lsp_sys_free_clk; assumed from the DTS dw-apb-timer clock-frequency */
+#define WDT_CLOCK_HZ                               125000000U
+
 /*Reset Manager*/
-#define SOCFPGA_RESET_MANAGER_BASE                 0x10D11000U
+#define SOCFPGA_RESET_MANAGER_BASE                 0x09161000U
 #define WDT_PER1MODRST_OFFSET                      0x28U
 #define WDT0_RESET_BIT                             0U
 #define WDT1_RESET_BIT                             1U

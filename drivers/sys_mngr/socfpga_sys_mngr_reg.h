@@ -246,12 +246,18 @@
 /* tsn_tbu_stash_ctrl_reg_3_tsn2 */
 #define SYS_MNGR_TSN_TBU_STASH_CTRL_REG_3_TSN2 \
                                                                              0x0178
-/* dma_tbu_stream_ctrl_reg_0_dma0 */
+/* dma_tbu_stream_ctrl_reg_0_dma0 / dma1 */
+#ifdef AGILEX27
+#define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0 \
+                                                                             0x0D04
+#define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1 \
+                                                                             0x0D10
+#else
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0 \
                                                                              0x017C
-/* dma_tbu_stream_ctrl_reg_0_dma1 */
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1 \
                                                                              0x0180
+#endif
 /* sdm_tbu_stream_ctrl_reg_1_sdm */
 #define SYS_MNGR_SDM_TBU_STREAM_CTRL_REG_1_SDM \
                                                                              0x0184
@@ -279,12 +285,18 @@
 /* tsn_tbu_stream_ctrl_reg_3_tsn2 */
 #define SYS_MNGR_TSN_TBU_STREAM_CTRL_REG_3_TSN2 \
                                                                              0x01A4
-/* dma_tbu_stream_id_Ax_reg_0_dma0 */
+/* dma_tbu_stream_id_Ax_reg_0_dma0 / dma1 */
+#ifdef AGILEX27
+#define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0 \
+                                                                             0x0D08
+#define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1 \
+                                                                             0x0D14
+#else
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0 \
                                                                              0x01A8
-/* dma_tbu_stream_id_Ax_reg_0_dma1 */
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1 \
                                                                              0x01AC
+#endif
 /* sdm_tbu_stream_id_Ax_reg_1_sdm */
 #define SYS_MNGR_SDM_TBU_STREAM_ID_AX_REG_1_SDM \
                                                                              0x01B0

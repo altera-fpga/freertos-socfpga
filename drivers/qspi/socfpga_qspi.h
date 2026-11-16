@@ -15,6 +15,55 @@
 
 #define QSPI_ENABLE_INT_MODE    1U
 
+#ifdef AGILEX27
+/*
+ * Number of xSPI data lanes used for flash read and program data on AGILEX27.
+ * Select at build time with -DXSPI_DATA_LANES=<n>
+ * (e.g. make qspi_sample SOC=AGILEX27 XSPI_LANES=4).
+ *
+ * XSPI_DATA_LANES_1 : 1S-1S-1S, any SPI NOR
+ * XSPI_DATA_LANES_2 : 1S-1S-2S read, 1S-1S-1S program
+ * XSPI_DATA_LANES_4 : 1S-1S-4S read and program, sets the QE bit if present
+ * XSPI_DATA_LANES_8 : protocol selected by XSPI_OCTAL_MODE
+ *
+ * XSPI_OCTAL_MODE (only used with XSPI_DATA_LANES_8), select with
+ * -DXSPI_OCTAL_MODE=<n>:
+ *
+ * XSPI_OCTAL_MODE_118 : (default) 1S-1S-8S octal output read / octal input
+ *                       program, no mode switch (Micron opcodes, KM Simics
+ *                       flash model)
+ * XSPI_OCTAL_MODE_888 : not supported. 8S-8S-8S, switches the flash to STR
+ *                       OPI (MX25UM51245G); not validated.
+ */
+#define XSPI_DATA_LANES_1    1
+#define XSPI_DATA_LANES_2    2
+#define XSPI_DATA_LANES_4    4
+#define XSPI_DATA_LANES_8    8
+
+#ifndef XSPI_DATA_LANES
+#define XSPI_DATA_LANES      XSPI_DATA_LANES_1
+#endif
+
+#if (XSPI_DATA_LANES != XSPI_DATA_LANES_1) && \
+    (XSPI_DATA_LANES != XSPI_DATA_LANES_2) && \
+    (XSPI_DATA_LANES != XSPI_DATA_LANES_4) && \
+    (XSPI_DATA_LANES != XSPI_DATA_LANES_8)
+#error "XSPI_DATA_LANES must be 1, 2, 4 or 8"
+#endif
+
+#define XSPI_OCTAL_MODE_888  888
+#define XSPI_OCTAL_MODE_118  118
+
+#ifndef XSPI_OCTAL_MODE
+#define XSPI_OCTAL_MODE      XSPI_OCTAL_MODE_118
+#endif
+
+#if (XSPI_OCTAL_MODE != XSPI_OCTAL_MODE_888) && \
+    (XSPI_OCTAL_MODE != XSPI_OCTAL_MODE_118)
+#error "XSPI_OCTAL_MODE must be 888 or 118"
+#endif
+#endif
+
 #define QSPI_BUSY                      1
 #define QSPI_OK                        0
 #define QSPI_ERROR                     -1

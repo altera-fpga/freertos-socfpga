@@ -55,4 +55,4 @@ all interrupt-mode buffers remain byte arrays.
 **2.2 I2C and I3C platforms**
 
 The I2C and I3C tests work for the SM Devkit only, given the right device
-address. The classic tests have been tested on Agilex72 Simics only.
+address. The classic tests have been tested on Agilex27 Simics only.

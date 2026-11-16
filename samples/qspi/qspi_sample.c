@@ -75,6 +75,12 @@ void init_test_data() {
 int qspi_task(void) {
     PRINT("QSPI flash driver example.");
     PRINT("Estimated Time for Completion: 50 Seconds.");
+#ifdef AGILEX27
+    PRINT("xSPI data lanes: %d", XSPI_DATA_LANES);
+#if XSPI_DATA_LANES == XSPI_DATA_LANES_8
+    PRINT("xSPI octal mode: %d", XSPI_OCTAL_MODE);
+#endif
+#endif
     int status;
     flash_handle_t flash_handle;
 
@@ -84,6 +90,13 @@ int qspi_task(void) {
 
     /*Initialise the flash driver*/
     flash_handle = flash_open(QSPI_DEV0);
+#ifdef AGILEX27
+    if (flash_handle == NULL)
+    {
+        ERROR("Flash initialization failed; stopping QSPI sample.");
+        return -1;
+    }
+#endif
 
     PRINT("Erase in progess...");
     status = flash_erase_sectors(flash_handle, START_ADDRESS, TEST_DATA_SIZE);
@@ -122,7 +135,9 @@ int qspi_task(void) {
         return -1;
     }
     PRINT("Done.");
+#ifndef AGILEX27
     cache_force_invalidate((void *)r_buf, sizeof(r_buf));
+#endif
 
     PRINT("Validating read values...");
     if (memcmp(r_buf, w_buf, TEST_DATA_SIZE) == 0)
@@ -131,11 +146,33 @@ int qspi_task(void) {
     }
     else
     {
+#ifdef AGILEX27
+        for (uint32_t offset = 0U; offset < TEST_DATA_SIZE; offset++)
+        {
+            if (r_buf[offset] != w_buf[offset])
+            {
+                ERROR("Data mismatch at flash offset 0x%x: expected 0x%02x, read 0x%02x",
+                        (unsigned int)(START_ADDRESS + offset),
+                        (unsigned int)w_buf[offset], (unsigned int)r_buf[offset]);
+                break;
+            }
+        }
+        status = -1;
+#else
         ERROR("Data Mismatch.");
+#endif
     }
     flash_close(flash_handle);
 
+#ifdef AGILEX27
+    if (status == FLASH_OK)
+    {
+        PRINT("QSPI Flash driver example completed");
+    }
+    return status;
+#else
     PRINT("QSPI Flash driver example completed");
 
     return 0;
+#endif
 }

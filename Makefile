@@ -75,8 +75,18 @@ HSMP ?= OFF
 #Stack core count
 CORE_COUNT ?= 4
 
+#xSPI flash data lanes for AGILEX27: 1, 2, 4 or 8
+XSPI_LANES ?= 1
+
+#xSPI 8-lane protocol for AGILEX27: 118 (1S-1S-8S)
+#888 (8S-8S-8S OPI) is not supported
+XSPI_OCTAL ?= 118
+
+#xSPI Auto Command submode for qspi_dma_sample: PIO or CDMA
+XSPI_ACMD ?= PIO
+
 #Common cmake configure arguments
-CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP)
+CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP) -DXSPI_DATA_LANES=$(XSPI_LANES) -DXSPI_OCTAL_MODE=$(XSPI_OCTAL)
 
 #demo path for hello world and demo applications
 DEMO_PATH := FreeRTOS/Demo/SOCFPGA/apps
@@ -275,6 +285,14 @@ qspi_sample:
 	@echo "$@ build completed Successfully.\nOutput Directory : build/$@"
 .PHONY : qspi_sample
 
+qspi_dma_sample:
+	@if [ "$(SOC)" != "AGILEX27" ]; then echo "Error: $@ is only supported on AGILEX27 (SOC=$(SOC))"; exit 1; fi
+	rm -rf build/$@
+	@$(CMAKE_COMMAND) -S $(SAMPLES_PATH)/qspi/qspi_dma -B build/$@ $(CMAKE_ARGS) -DXSPI_ACMD_MODE=$(XSPI_ACMD)
+	@make -C build/$@ -j${nproc}
+	@echo "$@ build completed Successfully.\nOutput Directory : build/$@"
+.PHONY : qspi_dma_sample
+
 
 reboot_manager_sample:
 	rm -rf build/$@
@@ -405,6 +423,7 @@ help:
 	@echo "... i3c_temp_sample"
 	@echo "... iossm_sample"
 	@echo "... qspi_sample"
+	@echo "... qspi_dma_sample"
 	@echo "... reboot_manager_sample"
 	@echo "... sdm_mailbox_sample"
 	@echo "... sdmmc_sample"

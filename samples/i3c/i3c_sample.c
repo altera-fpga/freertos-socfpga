@@ -11,13 +11,9 @@
  * @brief Sample Application for I3C
  */
 
-#include <FreeRTOS.h>
-#include <FreeRTOSConfig.h>
-#include <task.h>
 #include <stdbool.h>
 #include <string.h>
 #include <socfpga_i3c.h>
-#include "osal.h"
 #include "osal_log.h"
 
 /**
@@ -97,7 +93,7 @@
 #define IBI_PAYLOAD_MAX            32U
 
 /* EEPROM I2C Slave address */
-#define EEPROM_ADDRESS       0x50
+#define EEPROM_ADDRESS       0x54
 #define EEPROM_START_ADDR    0x00
 
 #endif /* AGILEX27 */
@@ -143,14 +139,8 @@ static struct i3c_device connected_devices[] =
 struct i3c_device connected_devices[] =
 {
     {
-        .static_address = DEV_ADDRESS,
-        .device_id = 0x0000020800B30,    /*LPS27HHTW MEMS pressure sensor PID*/
-        .preferred_dynamic_address = 0
-    },
-
-    {
         .static_address = EEPROM_ADDRESS,
-        .device_id = 0x0,               /*PID as zero for legacy I2C devices*/
+        .device_id = 0x0,
         .preferred_dynamic_address = 0
     },
 };
@@ -444,24 +434,15 @@ void i3c_task(void)
 
 void i3c_task(void)
 {
-    PRINT("Starting I3C sample application.");
     struct i3c_dev_list dev_list =
     {
-        .num_devices = 2, .list =
-                connected_devices,
+        .num_devices = 1,
+        .list = connected_devices,
     };
-
     int32_t retval;
     i3c_handle_t hi3c;
-    uint8_t reg_address = 0x0F;
-    uint8_t whoam_i = 0, data[4];
-    uint32_t itr = 0;
 
-    /*
-     * Configure and initialize the i3c controller instances
-     * Setup the role of the instance(primary/secondary)
-     * Initializes the address allotment table
-     */
+    PRINT("Starting I3C sample application.");
 
     hi3c = i3c_open(I3C_INSTANCE);
     if (hi3c == NULL)
@@ -471,280 +452,64 @@ void i3c_task(void)
     }
     g_i3c_handle = hi3c;
 
-    /* Add the devices connected to the bus */
-    PRINT("Attaching the devices to the bus ...");
+    PRINT("Attaching the EEPROM to the bus ...");
     retval = i3c_ioctl(hi3c, I3C_IOCTL_TARGET_ATTACH, &dev_list);
     if (retval != 0)
     {
         ERROR("I3C Target not attached");
+        (void)i3c_close(hi3c);
         return;
     }
     PRINT("Done.");
 
-    /* Initialize the i3c bus. Performs dynamic address assignment  */
-    PRINT("Initializing the I3C bus ...");
-    retval = i3c_ioctl(hi3c, I3C_IOCTL_BUS_INIT, &connected_devices[0]);
-    if (retval != 0)
-    {
-        PRINT("Dynamic address not assigned to devices");
-    }
-    PRINT("Done.");
-#ifdef ENABLE_I2C_I3C_TEST
-    PRINT("Starting I2C test.");
-    /*Perform Test for the I2C device*/
     PRINT("Checking if I2C device is valid ...");
-    retval = i3c_ioctl(hi3c, I2C_IOCTL_ADDRESS_VALID,
-            &connected_devices[1]);
+    retval = i3c_ioctl(hi3c, I2C_IOCTL_ADDRESS_VALID, &connected_devices[0]);
     if (retval != 0)
     {
         PRINT("Invalid I2C device address");
+        (void)i3c_close(hi3c);
+        return;
     }
-    else
+    PRINT("Done.");
+
+    fill_buffer(wr_buf, NUM_TEST_BYTES, 0x30);
+    PRINT("Write data :");
+    for (int i = 0; i < NUM_TEST_BYTES; i++)
     {
-        PRINT("Done.");
-        fill_buffer(wr_buf, NUM_TEST_BYTES, 0x30);
-        PRINT("Write data :");
-        for (int i = 0; i < NUM_TEST_BYTES; i++)
-        {
-            PRINT("0x%02X", wr_buf[i]);
-        }
-        PRINT("Writing %d bytes to the offset 0x%x in EEPROM ...",
-                NUM_TEST_BYTES, EEPROM_START_ADDR);
-        retval = eeprom_i3c_i2c_write(EEPROM_START_ADDR, wr_buf,
-		        NUM_TEST_BYTES);
-        if (retval != 0)
-        {
-            ERROR("Failed to write data to the EEPROM");
-        }
-        PRINT("Done.");
-        osal_task_delay(100);
-        PRINT("Reading %d bytes from the offset 0x%x in EEPROM ...",
-                NUM_TEST_BYTES, EEPROM_START_ADDR);
-        retval = eeprom_i3c_i2c_read(EEPROM_START_ADDR, rd_buf, NUM_TEST_BYTES);
-        PRINT("Read data :");
-        for (int i = 0; i < NUM_TEST_BYTES; i++)
-        {
-            PRINT("0x%02X", rd_buf[i]);
-        }
-        if (retval != 0)
-        {
-            PRINT("Failed to read  data from the EEPROM");
-        }
-        PRINT("Done.");
-        retval = verify_buffer(rd_buf, NUM_TEST_BYTES, 0x30);
-        if (retval == 0)
-        {
-            PRINT("EEPROM read and write successful");
-        }
-        else
-        {
-            PRINT("EEPROM read and write mismatch");
-        }
+        PRINT("0x%02X", wr_buf[i]);
     }
-    PRINT("I2C test completed.");
-#endif
-    PRINT("Starting I3C test");
-    /*Get the assigned dynamic address of the I3C device*/
-    PRINT("Getting I3C slave dynamic address ...");
-    retval = i3c_ioctl(hi3c, I3C_IOCTL_GET_DYNADDRESS,
-            &connected_devices[0]);
+    PRINT("Writing %d bytes to the offset 0x%x in EEPROM ...",
+            NUM_TEST_BYTES, EEPROM_START_ADDR);
+    retval = eeprom_i3c_i2c_write(EEPROM_START_ADDR, wr_buf, NUM_TEST_BYTES);
     if (retval != 0)
     {
-        PRINT("Dynamic address not assigned");
+        ERROR("Failed to write data to the EEPROM");
+    }
+    PRINT("Done.");
+
+    PRINT("Reading %d bytes from the offset 0x%x in EEPROM ...",
+            NUM_TEST_BYTES, EEPROM_START_ADDR);
+    retval = eeprom_i3c_i2c_read(EEPROM_START_ADDR, rd_buf, NUM_TEST_BYTES);
+    PRINT("Read data :");
+    for (int i = 0; i < NUM_TEST_BYTES; i++)
+    {
+        PRINT("0x%02X", rd_buf[i]);
+    }
+    if (retval != 0)
+    {
+        PRINT("Failed to read  data from the EEPROM");
+    }
+    PRINT("Done.");
+    retval = verify_buffer(rd_buf, NUM_TEST_BYTES, 0x30);
+    if (retval == 0)
+    {
+        PRINT("EEPROM read and write successful");
     }
     else
     {
-        PRINT("Done.");
-        /* Performs read transfer of the WHOAMI register of LPS27HHW device
-         * The read is synchronous in nature*/
-        reg_address = WHOAMI;
-        whoam_i = 0;
-        PRINT("Getting device ID ...");
-        retval = lps27hhw_read_register(reg_address, &whoam_i, 1);
-        if (retval != 0)
-        {
-            ERROR("Read Transfer not successful");
-        }
-        else
-        {
-            PRINT("LPS27HHW Device ID received : 0x%x, Actual= 0x%x", whoam_i,
-                    LPS27HHW_DEV_ID);
-        }
-
-        /*
-         * perform SW reset
-         */
-
-        reg_address = CTRL_2;
-        memset(data, 0, sizeof(data));
-        retval = lps27hhw_read_register(reg_address, &data[0], 1);
-
-        reg_address = CTRL_2;
-        data[0] |= 0x4; /* CTRL 2 val */
-        retval = lps27hhw_write_register(reg_address, &data[0], 1);
-
-        do
-        {
-            reg_address = CTRL_2;
-            data[0] = 0;
-            retval = lps27hhw_read_register(reg_address, &data[0], 1);
-        } while (data[0] & 0x4);   /* wait until SW bit is cleared */
-
-        reg_address = IF_CTRL;
-        data[0] = (uint8_t)((1U << 7) | (1U << 2) | (1U << 0));
-        retval = lps27hhw_write_register(reg_address, &data[0], 1);
-        if (retval != 0)
-        {
-            ERROR("Failed to configure IF_CTRL");
-        }
-
-        reg_address = CTRL_1;
-        data[0] = 0x12; /* SET BDU and ODR */
-        retval = lps27hhw_write_register(reg_address, &data[0], 1);
-
-        /* read back ctrl_1 */
-        osal_task_delay(10);
-        reg_address = CTRL_1;
-        data[0] = 0;
-        retval = lps27hhw_read_register(reg_address, &data[0], 1);
-
-        PRINT("Reading temperature sensor value for 10 iterations ...");
-        /* read temperature continuously for 10 times */
-        while (itr < 10)
-        {
-            /* read the status register to check if new temp data is generated */
-            reg_address = STATUS;
-            data[0] = 0;
-            retval = lps27hhw_read_register(reg_address, &data[0], 1);
-            osal_task_delay(100);
-            if ((retval == 0) && (data[0] & 0x2))   /* bit 1 indicates new temp data */
-            {
-                /* read temp reading*/
-                reg_address = TEMP_OUT_L;
-                data[0] = 0;
-                retval = lps27hhw_read_register(reg_address, &data[0], 1);
-                osal_task_delay(100);
-                if (retval != 0)
-                {
-                    ERROR("Write Transfer not successful");
-                }
-                else
-                {
-                    reg_address = TEMP_OUT_H;
-                    data[1] = 0;
-                    retval = lps27hhw_read_register(reg_address, &data[1], 1);
-                    if (retval != 0)
-                    {
-                        ERROR("Write Transfer not successful");
-                    }
-                    else
-                    {
-                        PRINT("Temperature reading =  %d *C",
-                                ((data[1] << 8) | (data[0])) / 100);
-                    }
-                }
-            }
-            osal_task_delay(1000);
-            itr++;
-        }
-        PRINT("Done.");
-
-#if ENABLE_I3C_IBI_SAMPLE
-        bool ibi_ok = true;
-
-        reg_address = CTRL_3;
-        data[0] = 0x04; /* DRDY enable */
-        retval = lps27hhw_write_register(reg_address, &data[0], 1);
-        if (retval != 0)
-        {
-            ERROR("Failed to configure DRDY");
-            ibi_ok = false;
-        }
-
-        if (ibi_ok)
-        {
-            ibi_event_sem = osal_semaphore_create(&ibi_event_sem_mem);
-            if (ibi_event_sem == NULL)
-            {
-                ERROR("Failed to create IBI semaphore");
-                ibi_ok = false;
-            }
-        }
-
-        if (ibi_ok)
-        {
-            struct i3c_ibi_config ibi_cfg = {
-                .dev = &connected_devices[0],
-                .enable = true
-            };
-            i3c_set_ibi_callback(hi3c, i3c_ibi_callback, NULL);
-            retval = i3c_ioctl(hi3c, I3C_IOCTL_CONFIG_IBI, &ibi_cfg);
-            if (retval != 0)
-            {
-                ERROR("Failed to enable IBI");
-                ibi_ok = false;
-            }
-        }
-
-        if (ibi_ok)
-        {
-            itr = 0;
-            ibi_pending = false;
-            PRINT("Reading temperature via IBI for 10 events ...");
-            while (itr < 10)
-            {
-                if (osal_semaphore_wait(ibi_event_sem, 2000U) == false)
-                {
-                    ERROR("Timed out waiting for IBI event");
-                    break;
-                }
-
-                if (ibi_pending)
-                {
-                    ibi_pending = false;
-                    PRINT("IBI: id=0x%02X status=0x%02X len=%u",
-                            ibi_id, ibi_status, ibi_payload_len);
-                    osal_task_delay(1U);
-                    reg_address = STATUS;
-                    data[0] = 0;
-                    retval = lps27hhw_read_register(reg_address, &data[0], 1);
-                    if (retval != 0)
-                    {
-                        ERROR("Status read failed after IBI (%d)", retval);
-                        continue;
-                    }
-
-                    if ((retval == 0) && (data[0] & 0x2))
-                    {
-                        reg_address = TEMP_OUT_L;
-                        data[0] = 0;
-                        retval = lps27hhw_read_register(reg_address, &data[0], 1);
-                        if (retval == 0)
-                        {
-                            reg_address = TEMP_OUT_H;
-                            data[1] = 0;
-                            retval = lps27hhw_read_register(reg_address, &data[1], 1);
-                        }
-                        if (retval != 0)
-                        {
-                            ERROR("Read Transfer not successful (%d)", retval);
-                        }
-                        else
-                        {
-                            PRINT("Temperature reading =  %d *C",
-                                    ((data[1] << 8) | (data[0])) / 100);
-                        }
-                        itr++;
-                    }
-                }
-            }
-            (void)osal_semaphore_delete(ibi_event_sem);
-            ibi_event_sem = NULL;
-            PRINT("Done.");
-        }
-#endif
-        PRINT("I3C test completed");
+        PRINT("EEPROM read and write mismatch");
     }
+
     (void)i3c_close(hi3c);
     PRINT("I3C sample completed.");
 }

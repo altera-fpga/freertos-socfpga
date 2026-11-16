@@ -24,14 +24,13 @@
  * @details
  * @section dma_desc Description
  * This sample application demonstrates the use of the DMA driver to perform
- * a memory-to-memory data transfer. It transfers a predefined block of data
- * from a source buffer to a destination buffer and verifies that the transfer
- * completed successfully by comparing the contents.
+ * memory-to-memory transfers on both DMA controllers. Each controller has
+ * four channels. The sample runs the same transfer on every channel, one
+ * channel at a time, and checks that the destination matches the source.
  *
  * @section dma_param Configurable Parameters
  * - Transfer size can be configured by changing the value of @c TRANSFER_SIZE macro.
  * - Number of blocks can be configured by changing the value of @c NUM_BLK macro.
- * - Instance and channel can be configured by changing the values in respective APIs.
  *
  * @section dma_how_to How to Run
  * 1. Follow the common README instructions to build and flash the application.
@@ -39,19 +38,19 @@
  * 3. Output can be observed in the UART terminal.
  *
  * @section dma_result Expected Results
- * - The DMA controller initiates and completes a memory-to-memory transfer.
- * - The destination buffer contents match the source buffer.
- * - A message confirming successful transfer and verification is printed to the terminal.
+ * - Each of the four channels on DMA0 and DMA1 completes a memory-to-memory transfer.
+ * - Each destination buffer matches its source buffer.
+ * - The terminal prints PASSED or FAILED for every channel, then a final count.
  */
 
 /* Test configurations */
 
 #define TRANSFER_SIZE    1024U
-#define NUM_BLK        2U
+#define NUM_BLK          2U
+#define DMA_WAIT_MS      1000U
 
-
-static uint16_t tx_buf[NUM_BLK][TRANSFER_SIZE];
-static uint16_t rx_buf[NUM_BLK][TRANSFER_SIZE];
+static uint16_t tx_buf[2][NUM_BLK][TRANSFER_SIZE];
+static uint16_t rx_buf[2][NUM_BLK][TRANSFER_SIZE];
 
 osal_semaphore_def_t done_sem_mem;
 osal_semaphore_t done_sem;
@@ -66,112 +65,140 @@ void dma_done_callback(void *data)
     osal_semaphore_post(done_sem);
 }
 
-void dma_task(void)
+/*
+ * Run one memory-to-memory transfer on a single channel.
+ * Returns 1 when the destination matches the source, 0 otherwise.
+ */
+static int run_channel(uint32_t instance, uint32_t channel)
 {
-
-    done_sem = osal_semaphore_create(&done_sem_mem);
-    dma_config_t dma1channel1config;
-    dma_xfer_cfg_t blk_xfer_list[NUM_BLK] = { 0 };
-    BaseType_t ret_val;
+    dma_config_t cfg;
+    dma_xfer_cfg_t blk_xfer_list[NUM_BLK];
     dma_handle_t dma_handle;
+    int32_t ret_val;
+    BaseType_t wait_ret;
+    uint32_t blk;
+    uint32_t i;
+    uint32_t channel_num = channel + 1U;
 
-    PRINT("DMA data transfer sample application");
-
-    PRINT("Preparing the data buffers ...");
-    for (int j = 0; j < NUM_BLK; j++)
+    PRINT("DMA%u channel %u: preparing buffers", instance, channel_num);
+    for (blk = 0U; blk < NUM_BLK; blk++)
     {
-        for (int i = 0; i < TRANSFER_SIZE; i++)
+        for (i = 0U; i < TRANSFER_SIZE; i++)
         {
-            tx_buf[j][i] = (uint16_t)i;
-            rx_buf[j][i] = 0x0;
+            tx_buf[instance][blk][i] =
+                    (uint16_t)((instance << 14) | (channel << 12) | i);
+            rx_buf[instance][blk][i] = 0U;
         }
     }
-    cache_force_write_back((void *)tx_buf, (NUM_BLK * TRANSFER_SIZE * 2U));
-    cache_force_write_back((void *)rx_buf, (NUM_BLK * TRANSFER_SIZE * 2U));
+    cache_force_write_back((void *)tx_buf[instance], sizeof(tx_buf[instance]));
+    cache_force_write_back((void *)rx_buf[instance], sizeof(rx_buf[instance]));
 
-    PRINT("Done.");
-
-    PRINT("Preparing the block transfer list ...");
-
-    for (int i = 0; i < NUM_BLK; i++)
+    (void)memset(blk_xfer_list, 0, sizeof(blk_xfer_list));
+    for (blk = 0U; blk < NUM_BLK; blk++)
     {
-        blk_xfer_list[i].src = (uint64_t)(tx_buf[i]);
-        blk_xfer_list[i].dst = (uint64_t)(rx_buf[i]);
-        blk_xfer_list[i].blk_size = TRANSFER_SIZE * 2;
-        /* Update next block transfer address if current block is not last in the list */
-        if (i < (NUM_BLK - 1))
+        blk_xfer_list[blk].src = (uint64_t)tx_buf[instance][blk];
+        blk_xfer_list[blk].dst = (uint64_t)rx_buf[instance][blk];
+        blk_xfer_list[blk].blk_size = TRANSFER_SIZE * sizeof(uint16_t);
+        if (blk < (NUM_BLK - 1U))
         {
-            blk_xfer_list[i].next_xfer_cfg = &blk_xfer_list[i + 1];
+            blk_xfer_list[blk].next_xfer_cfg = &blk_xfer_list[blk + 1U];
         }
     }
 
-    PRINT("Done.");
-
-    PRINT("Configuring and setting up the DMA channel ...");
-    dma_handle = dma_open(DMA_INSTANCE0, DMA_CH1);
+    dma_handle = dma_open(instance, channel);
     if (dma_handle == NULL)
     {
-        ERROR("Opening DMA channel failed");
-        return;
+        ERROR("DMA%u channel %u: open failed", instance, channel_num);
+        return 0;
     }
 
-    dma1channel1config.ch_dir = DMA_MEM_TO_MEM_DMAC;
-    dma1channel1config.ch_prio = 0;
-    dma1channel1config.callback = dma_done_callback;
+    (void)memset(&cfg, 0, sizeof(cfg));
+    cfg.ch_dir = DMA_MEM_TO_MEM_DMAC;
+    cfg.ch_prio = 0;
+    cfg.callback = dma_done_callback;
 
-    ret_val = dma_config(dma_handle, &dma1channel1config);
+    ret_val = dma_config(dma_handle, &cfg);
     if (ret_val != 0)
     {
-        ERROR("Configuring DMA channel failed");
-        dma_close(dma_handle);
-        ERROR("Exiting DMA sample application");
-        return;
+        ERROR("DMA%u channel %u: config failed", instance, channel_num);
+        (void)dma_close(dma_handle);
+        return 0;
     }
-    /* source and destination width is set to DMA_XFER_WIDTH8 (8 bytes) */
+
+    /* Source and destination width is DMA_XFER_WIDTH8 (8 bytes). */
     ret_val = dma_setup_transfer(dma_handle, &blk_xfer_list[0], NUM_BLK,
             DMA_XFER_WIDTH8, DMA_XFER_WIDTH8);
     if (ret_val != 0)
     {
-        ERROR("Setting up DMA channel failed");
-        dma_close(dma_handle);
-        ERROR("Exiting DMA sample application");
-        return;
+        ERROR("DMA%u channel %u: setup failed", instance, channel_num);
+        (void)dma_close(dma_handle);
+        return 0;
     }
 
-    PRINT("Done.");
+    /* Drop a callback left over from the previous channel. */
+    osal_semaphore_reset(done_sem);
 
-    PRINT("Triggering the data transfer ...");
-    dma_start_transfer(dma_handle);
-
-    ret_val = osal_semaphore_wait(done_sem, 1000);
-
-    if (ret_val == pdTRUE)
+    PRINT("DMA%u channel %u: starting transfer", instance, channel_num);
+    ret_val = dma_start_transfer(dma_handle);
+    if (ret_val != 0)
     {
-        PRINT("Data transfer done.");
+        ERROR("DMA%u channel %u: start failed", instance, channel_num);
+        (void)dma_close(dma_handle);
+        return 0;
+    }
 
-        PRINT("Verifying data ...");
+    wait_ret = osal_semaphore_wait(done_sem, DMA_WAIT_MS);
+    if (wait_ret != pdTRUE)
+    {
+        ERROR("DMA%u channel %u: timed out waiting for callback",
+                instance, channel_num);
+        (void)dma_close(dma_handle);
+        return 0;
+    }
 
-        cache_force_invalidate((void *)rx_buf, sizeof(rx_buf));
+    cache_force_invalidate((void *)rx_buf[instance], sizeof(rx_buf[instance]));
+    if (memcmp(tx_buf[instance], rx_buf[instance], sizeof(tx_buf[instance])) != 0)
+    {
+        ERROR("DMA%u channel %u: verification FAILED", instance, channel_num);
+        (void)dma_close(dma_handle);
+        return 0;
+    }
 
-        if (memcmp((void *)tx_buf, (void *)rx_buf,
-                (TRANSFER_SIZE * NUM_BLK)) == 0)
+    PRINT("DMA%u channel %u: PASSED", instance, channel_num);
+    (void)dma_close(dma_handle);
+    return 1;
+}
+
+void dma_task(void)
+{
+    static const uint32_t instances[] = { DMA_INSTANCE0, DMA_INSTANCE1 };
+    static const uint32_t channels[] = { DMA_CH1, DMA_CH2, DMA_CH3, DMA_CH4 };
+    uint32_t inst;
+    uint32_t ch;
+    uint32_t passed = 0U;
+    uint32_t total = 0U;
+
+    done_sem = osal_semaphore_create(&done_sem_mem);
+
+    PRINT("DMA data transfer sample: both controllers, all 4 channels");
+
+    for (inst = 0U; inst < (sizeof(instances) / sizeof(instances[0])); inst++)
+    {
+        for (ch = 0U; ch < (sizeof(channels) / sizeof(channels[0])); ch++)
         {
-            PRINT("Verification PASSED");
+            total++;
+            passed += (uint32_t)run_channel(instances[inst], channels[ch]);
         }
-        else
-        {
-            ERROR("Verification FAILED");
-        }
+    }
+
+    if (passed == total)
+    {
+        PRINT("DMA sample completed: %u of %u channels passed.", passed, total);
     }
     else
     {
-        ERROR("Failed to get DMA callback");
+        ERROR("DMA sample completed: %u of %u channels passed.", passed, total);
     }
 
-    osal_semaphore_delete(done_sem);
-
-    dma_close(dma_handle);
-
-    PRINT("DMA data transfer sample completed.");
-
+    (void)osal_semaphore_delete(done_sem);
 }

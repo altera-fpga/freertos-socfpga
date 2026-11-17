@@ -17,10 +17,14 @@ void ring_xhci_host_db(void)
     op_regs = get_xhci_op_registers();
     WR_REG32((op_regs.xhci_db_base + USB3_DB), XHCI_COMMAND_DOORBELL);
 }
-void ring_xhci_ep0_db(xhci_oper_reg_params_t *op_regs)
+void ring_xhci_ep0_db(xhci_oper_reg_params_t *op_regs, uint8_t slot_id)
 {
     uint64_t db_reg;
-    uint32_t slot_id = 1U;
+
+    if (slot_id == 0U)
+    {
+        return;
+    }
 
     db_reg = (op_regs->xhci_db_base + USB3_DB) +
             (XHCI_DB_REG_SIZE * (uint64_t) slot_id);
@@ -28,10 +32,15 @@ void ring_xhci_ep0_db(xhci_oper_reg_params_t *op_regs)
     WR_REG32((uint32_t) db_reg, XHCI_DB_EP0_TARGET);
 }
 
-void ring_xhci_ep_doorbell(xhci_oper_reg_params_t *op_regs, uint8_t db_target)
+void ring_xhci_ep_doorbell(xhci_oper_reg_params_t *op_regs, uint8_t slot_id,
+        uint8_t db_target)
 {
     uint64_t db_reg;
-    uint32_t slot_id = 1U;
+
+    if (slot_id == 0U)
+    {
+        return;
+    }
 
     db_reg = (op_regs->xhci_db_base + USB3_DB) +
             (XHCI_DB_REG_SIZE * (uint64_t) slot_id);

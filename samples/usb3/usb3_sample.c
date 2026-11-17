@@ -70,7 +70,7 @@ void usb3_sample_task(void)
     BaseType_t xReturn;
 
     xReturn = xTaskCreate(usb_task, "usb3_sample",
-            configMINIMAL_STACK_SIZE * 20, NULL,
+            configMINIMAL_STACK_SIZE * 20, (void *)USB_ENABLE_USB3,
             TASK_PRIORITY - 1, NULL);
     if (xReturn != 1)
     {

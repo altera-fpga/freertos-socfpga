@@ -10,7 +10,11 @@
 #define __SOCFPGA_USB3_REG_H__
 
 /* USB 3.1 controller base address */
-#define USBBASE                                      (0x0d000000U) /*(0x11000000U)*/
+#ifdef AGILEX27
+#define USBBASE                                      (0x0d000000U)
+#else
+#define USBBASE                                      (0x11000000U)
+#endif
 
 /* CAPLENGTH */
 #define USB3_CAPLENGTH                               0x0000U

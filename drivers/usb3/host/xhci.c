@@ -97,7 +97,6 @@ static int wait_for_controller_ready(void)
 {
     uint32_t reg_val;
     volatile uint16_t loop = 100;
-
     do
     {
         reg_val = RD_REG32((USBBASE + USB3_USBSTS));
@@ -118,6 +117,21 @@ static int wait_for_controller_ready(void)
         return 0;
     }
 
+    /*
+     * Agilex5 Simics often leaves CNR stuck with only HCH (USBSTS==0x801)
+     * while CAPLENGTH/MMIO otherwise look valid. On healthy hardware CNR
+     * clears above; tolerate the stuck-CNR-only pattern so bring-up can continue.
+     */
+    #if defined(AGILEX5) && defined(SIMICS)
+    const uint32_t cnr_hch = USB3_USBSTS_CNR_MASK | USB3_USBSTS_HCH_MASK;
+    reg_val = RD_REG32((USBBASE + USB3_USBSTS));
+    if ((reg_val & ~cnr_hch) == 0U)
+    {
+        PRINT("WARN: ignoring stuck CNR (USBSTS=%x)", reg_val);
+        return 0;
+    }
+    #endif
+    ERROR("xHCI CNR timeout: USBSTS=%x", reg_val);
     return -ETIMEDOUT;
 }
 

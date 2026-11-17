@@ -67,7 +67,7 @@ void usb_otg_sample_task(void)
     BaseType_t xReturn;
 
     xReturn = xTaskCreate(usb_task, "usb_otg_task",
-            configMINIMAL_STACK_SIZE * 20, NULL,
+            configMINIMAL_STACK_SIZE * 20, (void *)USB_ENABLE_OTG,
             TASK_PRIORITY - 1, NULL);
     if (xReturn != 1)
     {

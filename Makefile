@@ -45,6 +45,12 @@ RESET := $(ESC)[0m
 #Doxygen output path
 DOXYGEN_PATH := docs
 
+RED   := $(shell printf '\033[31m')
+GREEN := $(shell printf '\033[32m')
+YELLOW := $(shell printf '\033[33m')
+RESET  := $(shell printf '\033[0m')
+BOLD  := $(shell printf '\033[1m')
+
 # Natural Docs (read-only site install; we only ever read from it)
 NATURALDOCS_HOME    := /p/psg/ctools/naturaldocs/1.4/platform
 NATURALDOCS_BIN     := $(NATURALDOCS_HOME)/NaturalDocs
@@ -69,15 +75,17 @@ RSU_TYPE ?= rsu_sdcard
 SOC ?= AGILEX5
 # Warn when SOC was not given on the command line or in the environment.
 ifeq ($(origin SOC),file)
-$(warning SOC not specified, defaulting to AGILEX5. Pass SOC=AGILEX5, SOC=AGILEX3 or SOC=AGILEX27 to select explicitly.)
+$(warning $(YELLOW)$(BOLD)SOC not specified, defaulting to AGILEX5. Pass SOC=AGILEX5, SOC=AGILEX3 or SOC=AGILEX27 to select explicitly.$(RESET))
 endif
+
 
 #Specify PLATFORM
 PLATFORM ?= SIMICS
 # Warn when PLATFORM was not given on the command line or in the environment.
 ifeq ($(origin PLATFORM),file)
-$(warning PLATFORM not specified, defaulting to SIMICS. Pass PLATFORM=SIMICS or PLATFORM=BOARD to select explicitly.)
+$(warning $(YELLOW)$(BOLD)PLATFORM not specified, defaulting to SIMICS. Pass PLATFORM=SIMICS or PLATFORM=BOARD to select explicitly.$(RESET))
 endif
+
 
 # SDMMC card compiled into the driver. Defaults to SD.
 SDMMC_DEV ?= SD

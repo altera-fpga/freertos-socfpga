@@ -4,6 +4,12 @@ set(FREERTOS_TOP_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 set(ARCH freertos_aarch64)
 include(FetchContent)
 
+string(ASCII 27 Esc)
+set(Yellow      "${Esc}[33m")
+set(Green       "${Esc}[32m")
+set(ColourReset "${Esc}[m")
+set(Bold       "${Esc}[1m")
+
 #check host setup
 include(${CMAKE_CURRENT_SOURCE_DIR}/tools/host_check.cmake)
 
@@ -27,17 +33,18 @@ elseif(SOC STREQUAL "AGILEX27")
     add_compile_definitions(AGILEX27)
 endif()
 
+
 # PLATFORM selects Simics vs hardware
 if(NOT (PLATFORM STREQUAL "SIMICS" OR PLATFORM STREQUAL "BOARD"))
-    message(STATUS "No Platform explicitly specified. Defaulting PLATFORM to SIMICS.")
+    message(STATUS "${Yellow}${Bold}No Platform explicitly specified. Defaulting PLATFORM to SIMICS.${ColourReset}")
     set(PLATFORM "SIMICS" CACHE STRING "SIMICS or BOARD" FORCE)
     add_compile_definitions(SIMICS)
 elseif(PLATFORM STREQUAL "BOARD")
-    message(STATUS "Platform explicitly set to BOARD.")
+    message(STATUS "${Yellow}${Bold}Platform explicitly set to BOARD.${ColourReset}")
     set(PLATFORM "BOARD" CACHE STRING "SIMICS or BOARD" FORCE)
     add_compile_definitions(BOARD)
 elseif(PLATFORM STREQUAL "SIMICS")
-    message(STATUS "Platform explicitly set to SIMICS.")
+    message(STATUS "${Yellow}${Bold}Platform explicitly set to SIMICS.${ColourReset}")
     set(PLATFORM "SIMICS" CACHE STRING "SIMICS or BOARD" FORCE)
     add_compile_definitions(SIMICS)
 endif()
@@ -77,6 +84,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/tools/socfpga_build.cmake)
 
 project(RTOSApp C CXX ASM)
 
+
 # Permanent FatFs base: always checkout this commit, then apply tools/fatfs.patch
 set(FATFS_BASE_COMMIT "0a38fb8")
 message(STATUS "FatFs base commit: ${FATFS_BASE_COMMIT}")
@@ -99,6 +107,12 @@ elseif(SOC STREQUAL "AGILEX3")
 elseif(SOC STREQUAL "AGILEX27")
     target_compile_definitions(freertos_socfpga PUBLIC AGILEX27)
 endif()
+if(PLATFORM STREQUAL "BOARD")
+    target_compile_definitions(freertos_socfpga PUBLIC BOARD)
+else()
+    target_compile_definitions(freertos_socfpga PUBLIC SIMICS)
+endif()
+
 
 if(PLATFORM STREQUAL "BOARD")
     target_compile_definitions(freertos_socfpga PUBLIC BOARD)

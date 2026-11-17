@@ -110,22 +110,22 @@ timer_handle_t timer_open(timer_instance_t instance)
         case TIMER_SYS0:
             handle->base_address = OSC1_TIMER0_BASE_ADDR;
             handle->interrupt_id = TIMER_OSC10IRQ;
-            clock_block_id = CLOCK_SP_TIMER;
+            clock_block_id = CLOCK_OSC1TIMER;
             break;
         case TIMER_SYS1:
             handle->base_address = OSC1_TIMER1_BASE_ADDR;
             handle->interrupt_id = TIMER_OSC11IRQ;
-            clock_block_id = CLOCK_SP_TIMER;
+            clock_block_id = CLOCK_OSC1TIMER;
             break;
         case TIMER_SP0:
             handle->base_address = SPTIMER0_BASE_ADDR;
             handle->interrupt_id = TIMER_L4SP0IRQ;
-            clock_block_id = CLOCK_OSC1TIMER;
+            clock_block_id = CLOCK_SP_TIMER;
             break;
         case TIMER_SP1:
-            handle->base_address = SPTIMER0_BASE_ADDR;
+            handle->base_address = SPTIMER1_BASE_ADDR;
             handle->interrupt_id = TIMER_L4SP1IRQ;
-            clock_block_id = CLOCK_OSC1TIMER;
+            clock_block_id = CLOCK_SP_TIMER;
             break;
         default:
             ERROR("Invalid Timer instance");

@@ -21,6 +21,8 @@
 #define MULTI_BLK_LLI_MODE_ENABLED    1
 #define DMA_NUM_INSTANCE              2U
 #define DMA_NUM_CHANNELS              4U
+#define DMA0_STREAM_ID                8U
+#define DMA1_STREAM_ID                9U
 #define MAX_LLI_PER_CHANNEL           128U
 #define CH_SUSPEND_TIMEOUT_COUNT      100U
 /* Max block size available is 32767 */
@@ -40,7 +42,7 @@ struct dma_channel_reg_list
     uint64_t reserved;
 } __attribute__((packed, aligned(64)));
 
-static uint32_t inst_base_addr[DMA_NUM_INSTANCE] =
+static const uint32_t inst_base_addr[DMA_NUM_INSTANCE] =
 {
     DMAC0_BASE_ADDR, DMAC1_BASE_ADDR
 };
@@ -62,6 +64,25 @@ static const uint32_t tbu_stream_id_addr[DMA_NUM_INSTANCE] =
 {
     SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0,
     SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1
+};
+#endif
+
+#ifdef AGILEX27
+static const uint32_t stream_ctrl_addr[DMA_NUM_INSTANCE] =
+{
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0,
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1
+};
+
+static const uint32_t stream_id_addr[DMA_NUM_INSTANCE] =
+{
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0,
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1
+};
+
+static const uint32_t stream_id[DMA_NUM_INSTANCE] =
+{
+    DMA0_STREAM_ID, DMA1_STREAM_ID
 };
 #endif
 

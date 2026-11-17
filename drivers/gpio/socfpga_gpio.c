@@ -25,6 +25,12 @@ struct gpio_descriptor
 
 static struct gpio_descriptor gpio_descriptors[GPIO_MAX_INSTANCE];
 
+/*
+ * gpio_set_interrupt() passes this to the interrupt layer. It must outlive
+ * that call: the handler reads it later, when the interrupt arrives.
+ */
+static uint8_t gpio_irq_instance[2];
+
 void gpio_irq_handler(void *data);
 
 /*
@@ -143,7 +149,9 @@ static bool gpio_set_interrupt(gpio_pin_t pin, gpio_int_t type)
         id = GPIO1IRQ;
         gpio_inst = 1;
     }
-    int_ret = interrupt_register_isr(id, gpio_irq_handler, &gpio_inst);
+    gpio_irq_instance[gpio_inst] = gpio_inst;
+    int_ret = interrupt_register_isr(id, gpio_irq_handler,
+            &gpio_irq_instance[gpio_inst]);
     if (int_ret != ERR_OK)
     {
         return false;

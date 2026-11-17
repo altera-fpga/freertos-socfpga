@@ -86,12 +86,6 @@ ifeq ($(origin PLATFORM),file)
 $(warning $(YELLOW)$(BOLD)PLATFORM not specified, defaulting to SIMICS. Pass PLATFORM=SIMICS or PLATFORM=BOARD to select explicitly.$(RESET))
 endif
 
-#Specify PLATFORM
-PLATFORM ?= SIMICS
-# Warn when PLATFORM was not given on the command line or in the environment.
-ifeq ($(origin PLATFORM),file)
-$(warning PLATFORM not specified, defaulting to SIMICS. Pass PLATFORM=SIMICS or PLATFORM=BOARD to select explicitly.)
-endif
 
 # SDMMC card compiled into the driver. Defaults to SD.
 SDMMC_DEV ?= SD

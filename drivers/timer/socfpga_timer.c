@@ -80,7 +80,9 @@ static inline uint32_t timer_us_to_ticks(uint32_t clk_hz, uint32_t time_us)
 
 timer_handle_t timer_open(timer_instance_t instance)
 {
+#ifndef AGILEX27
     uint32_t clk_hz;
+#endif
     uint32_t val;
     uint8_t res;
     int32_t status;
@@ -159,12 +161,17 @@ timer_handle_t timer_open(timer_instance_t instance)
         }
     }
     /* Get the source clock value in Hz */
+#ifdef AGILEX27
+    (void)clock_block_id;
+    handle->clk_hz = TIMER_CLOCK_HZ;
+#else
     if (clk_mngr_get_clk(clock_block_id, &clk_hz) == 1U)
     {
         ERROR("error while getting clock");
         return NULL;
     }
     handle->clk_hz = clk_hz;
+#endif
 
     /* Setup and enable interrupts in GIC */
     int_ret = interrupt_register_isr(handle->interrupt_id, timer_irq_handler,

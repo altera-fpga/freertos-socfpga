@@ -246,6 +246,12 @@ static void smmu_prepare_stream_table(uint8_t index)
     smmu_descriptors.stream_table[index].MTCFG = 1;
     smmu_descriptors.stream_table[index].MemAttr = 0xF;
 
+#ifdef AGILEX27
+    /* AGILEX27 has no Agilex5 A0 SDM translation workaround or POR1 scratch register. */
+    smmu_descriptors.stream_table[index].Config = SMMU_BYPASS_MODE;
+    smmu_descriptors.stream_table[index].S1ContextPtr =
+            (uint64_t)&smmu_descriptors.context_desc_1tb >> 6;
+#else
     if (index == SMMU_STREAM_ID_SDM &&
             socfpga_platform_get_variant() == PLAT_AGILEX5_REVA)
     {
@@ -268,6 +274,7 @@ static void smmu_prepare_stream_table(uint8_t index)
         smmu_descriptors.stream_table[index].S1ContextPtr =
                 (uint64_t)&smmu_descriptors.context_desc_1tb >> 6;
     }
+#endif
     cache_force_write_back(&smmu_descriptors.stream_table[index],
             sizeof(stream_table_t));
 
@@ -438,11 +445,12 @@ int32_t smmu_enable(void)
     smmu_prepare_page_tables_1tb();
     smmu_prepare_context_1tb();
 
-    /* Tag USB DMA with the DT stream IDs before SMMUEN */
-    smmu_setup_usb_tbu_stream_ids();
-
-    /* Include SID 0 — TBU default before/without SID override is often 0 */
+#ifdef AGILEX27
+    /* The DMAC masters use stream ID 0 on Agilex27 */
     for (uint8_t i = 0U; i < (SMMU_MAX_STREAM_ID + 1U); i++)
+#else
+    for (uint8_t i = 1U; i < (SMMU_MAX_STREAM_ID + 1U); i++)
+#endif
     {
         smmu_prepare_stream_table(i);
     }

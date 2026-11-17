@@ -13,7 +13,9 @@
 #include "socfpga_cache.h"
 #include "socfpga_interrupt.h"
 #include "socfpga_rst_mngr.h"
+#ifdef AGILEX27
 #include "socfpga_sys_mngr_reg.h"
+#endif
 #include "osal_log.h"
 
 #define MULTI_BLK_LLI_MODE_ENABLED    1
@@ -44,6 +46,26 @@ static const uint32_t inst_base_addr[DMA_NUM_INSTANCE] =
 {
     DMAC0_BASE_ADDR, DMAC1_BASE_ADDR
 };
+
+#ifdef AGILEX27
+/*
+ * On Agilex27 the DMAC masters go through the SMMU (TBU). The stream ID
+ * driven by the TBU must have a valid stream table entry.
+ */
+#define DMA_SMMU_STREAM_ID    0U
+
+static const uint32_t tbu_stream_ctrl_addr[DMA_NUM_INSTANCE] =
+{
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0,
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1
+};
+
+static const uint32_t tbu_stream_id_addr[DMA_NUM_INSTANCE] =
+{
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0,
+    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1
+};
+#endif
 
 #ifdef AGILEX27
 static const uint32_t stream_ctrl_addr[DMA_NUM_INSTANCE] =
@@ -147,13 +169,12 @@ dma_handle_t dma_open(uint32_t instance, uint32_t ch)
         }
     }
 #ifdef AGILEX27
-    /* KM DMA masters go through the TBU. Program the stream id before use. */
-    WR_REG32(stream_id_addr[instance],
-            (stream_id[instance] <<
+    WR_REG32(tbu_stream_id_addr[instance],
+            (DMA_SMMU_STREAM_ID <<
             SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0_RMMUSID_REG_VAL_POS) |
-            (stream_id[instance] <<
+            (DMA_SMMU_STREAM_ID <<
             SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0_WMMUSID_REG_VAL_POS));
-    WR_REG32(stream_ctrl_addr[instance],
+    WR_REG32(tbu_stream_ctrl_addr[instance],
             SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0_RSTREAMIDEN_REG_CTRL_MASK |
             SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0_WSTREAMIDEN_REG_CTRL_MASK);
 #endif

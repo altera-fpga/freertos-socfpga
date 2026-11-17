@@ -15,7 +15,7 @@
 #include "socfpga_smmu.h"
 
 #define TASK_PRIORITY    (configMAX_PRIORITIES - 2)
-#define UART_SAMPLE_ENABLE_DMA       1
+#define UART_SAMPLE_ENABLE_DMA       0
 
 void run_samples( void *arg );
 void uart_task( void );

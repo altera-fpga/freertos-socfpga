@@ -246,13 +246,15 @@
 /* tsn_tbu_stash_ctrl_reg_3_tsn2 */
 #define SYS_MNGR_TSN_TBU_STASH_CTRL_REG_3_TSN2 \
                                                                              0x0178
-/* dma_tbu_stream_ctrl_reg_0_dma0 / dma1 */
 #ifdef AGILEX27
+/* dma_tbu_stream_ctrl_reg_5_dma0 */
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0 \
                                                                              0x0D04
+/* dma_tbu_stream_ctrl_reg_5_dma1 */
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1 \
                                                                              0x0D10
 #else
+/* dma_tbu_stream_ctrl_reg_0_dma0 */
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0 \
                                                                              0x017C
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1 \
@@ -285,13 +287,15 @@
 /* tsn_tbu_stream_ctrl_reg_3_tsn2 */
 #define SYS_MNGR_TSN_TBU_STREAM_CTRL_REG_3_TSN2 \
                                                                              0x01A4
-/* dma_tbu_stream_id_Ax_reg_0_dma0 / dma1 */
 #ifdef AGILEX27
+/* dma_tbu_stream_id_Ax_reg_5_dma0 */
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0 \
                                                                              0x0D08
+/* dma_tbu_stream_id_Ax_reg_5_dma1 */
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1 \
                                                                              0x0D14
 #else
+/* dma_tbu_stream_id_Ax_reg_0_dma0 */
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0 \
                                                                              0x01A8
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1 \

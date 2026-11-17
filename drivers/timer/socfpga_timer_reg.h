@@ -15,6 +15,8 @@
 #define SPTIMER1_BASE_ADDR                                  0x09063000U
 #define OSC1_TIMER0_BASE_ADDR                               0x09064000U
 #define OSC1_TIMER1_BASE_ADDR                               0x09065000U
+/* AGILEX27 lsp_sys_free_clk; assumed from the DTS dw-apb-timer clock-frequency */
+#define TIMER_CLOCK_HZ                                      125000000U
 #else
 #define SPTIMER0_BASE_ADDR                                  0x10C03000U
 #define SPTIMER1_BASE_ADDR                                  0x10C03100U

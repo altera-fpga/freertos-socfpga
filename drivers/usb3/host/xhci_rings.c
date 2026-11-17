@@ -133,6 +133,8 @@ int init_xhc_event_ring(struct xhci_data *xhci_ptr)
             XHCI_EVENT_RING_SEG_LENGTH * sizeof(xhci_trb_t));
 
     xer_ring->trb_count = XHCI_EVENT_RING_SEG_LENGTH;
+    /* Producer starts with Cycle=1; SW CCS must match to consume. */
+    xer_ring->xer_ccs = 1U;
 
     xer_ring->erst_ptr->seg_addr = (uint64_t)xer_ring->xer_enqueue_ptr;
     /* number of trbs in the segment */

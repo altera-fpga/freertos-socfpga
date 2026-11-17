@@ -9,7 +9,10 @@
 #ifndef __SOCFPGA_SDMMC_LL_H__
 #define __SOCFPGA_SDMMC_LL_H__
 
-#define PER0MODRST_ADDR    (0x10D11024U)
+#include "socfpga_rst_mngr_reg.h"
+
+/* PER0MODRST: rstmgr base is SOC-specific (see socfpga_rst_mngr_reg.h) */
+#define PER0MODRST_ADDR    (RESET_MANAGER_BASE_ADDR + RESET_PER0MODRST)
 
 #define DESC_MAX_XFER_SIZE    (64U * 1024U)
 
@@ -152,13 +155,30 @@ int32_t sdmmc_reset_configs(void);
 void sdmmc_init_configs(uint32_t emmc_bus_width, uint32_t def_speed);
 
 /**
+ * @brief Change the host clock after the card is initialized.
+ * @param[in] def_speed 1 for 25 MHz default speed, 0 for 50 MHz high speed.
+ * @return CTRL_CONFIG_PASS or CTRL_CONFIG_FAIL.
+ */
+int32_t sdmmc_set_host_clock(uint32_t def_speed);
+
+/**
+ * @brief Select the controller register window used by the low-level accessors.
+ *
+ * @param[in] base Base address of the controller to program.
+ */
+void sdmmc_ll_set_base(uint32_t base);
+
+/**
  * @brief Resets the sdmmc peripheral.
+ *
+ * @param[in] ctrl Controller index. 0 is the only controller on SM.
+ *                 On KM, 0 is mmc0 and 1 is mmc1.
  *
  * @return
  *  - CTRL_CONFIG_PASS , on reset success.
  *  - CTRL_CONFIG_FAIL , on reset fail.
  */
-int32_t sdmmc_reset_per0(void);
+int32_t sdmmc_reset_per0(uint32_t ctrl);
 
 /**
  * @brief Configures the sdmmc combo-phy.

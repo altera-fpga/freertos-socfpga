@@ -87912,10 +87912,10 @@ index 000000000..86d7476fe
 +#endif
 diff --git a/src/portable/socfpga/dwc3/dwc3_common.c b/src/portable/socfpga/dwc3/dwc3_common.c
 new file mode 100644
-index 000000000..80d3d61b6
+index 000000000..111111111
 --- /dev/null
 +++ b/src/portable/socfpga/dwc3/dwc3_common.c
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,100 @@
 +/*
 + * Copyright (c) 2024, Intel Corporation.
 + *
@@ -87995,8 +87995,18 @@ index 000000000..80d3d61b6
 +
 +void reset_usb_port( uint8_t rhport )
 +{
-+    /* USB3 HS port only needs reset */
-+    if ( rhport == (uint32_t) SOCFPGA_USB3_HS_PORT )
++    /*
++     * SuperSpeed needs warm reset (WPR). Decide by PORTSC PortSpeed, not only
++     * TinyUSB rhport id — Simics may report the SS stick on port 1 or 2.
++     */
++    const uint8_t speed = get_xhc_port_speed(rhport);
++
++    if ((speed == (uint8_t)XHCI_SPEED_SS) ||
++            (rhport == (uint32_t)SOCFPGA_USB3_SS_PORT))
++    {
++        xhci_warm_reset(rhport);
++    }
++    else
 +    {
 +        reset_xhci_port(rhport);
 +    }
@@ -88004,19 +88014,14 @@ index 000000000..80d3d61b6
 +
 +bool usb_port_reset_end( uint8_t rhport )
 +{
-+    if ( rhport == (uint32_t) SOCFPGA_USB3_HS_PORT )
-+    {
-+        return is_xhci_port_reset_end(rhport);
-+    }
-+
-+    return true;
++    return is_xhci_port_reset_end(rhport);
 +}
 diff --git a/src/portable/socfpga/dwc3/hcd_dwc3.c b/src/portable/socfpga/dwc3/hcd_dwc3.c
 new file mode 100644
-index 000000000..67de3816d
+index 000000000..111111111
 --- /dev/null
 +++ b/src/portable/socfpga/dwc3/hcd_dwc3.c
-@@ -0,0 +1,591 @@
+@@ -0,0 +1,690 @@
 +/*
 + * The MIT License (MIT)
 + *
@@ -88133,12 +88138,72 @@ index 000000000..67de3816d
 +  return true;
 +}
 +
++/* Aligned MMIO read — do not use packed bitfields on the capability bank (Simics
++ * faults unaligned/byte access at xhci_regs offset 0x7). */
++static uint8_t hcd_dwc3_max_ports(void)
++{
++  uint32_t hcs1 = RD_REG32(USBBASE + USB3_HCSPARAMS1);
++  uint8_t max_ports = (uint8_t)((hcs1 >> USB3_HCSPARAMS1_MAXPORTS_POS) & 0xFFU);
++
++  if ((max_ports < 1U) || (max_ports > 15U))
++  {
++    max_ports = 2U;
++  }
++  return max_ports;
++}
++
++/*
++ * Disk may already be plugged before IRQs are enabled (typical in Simics).
++ * A USB3 device often shows CCS on BOTH the USB2 and USB3 root ports — attach
++ * only the SuperSpeed port when present so TinyUSB does not dual-enum.
++ */
++static void hcd_dwc3_poll_connected_ports(void)
++{
++  uint8_t max_ports = hcd_dwc3_max_ports();
++  uint8_t p;
++  uint8_t attach_port = 0U;
++
++  for (p = 1U; p <= max_ports; p++)
++  {
++    if (xhci_port_status(p))
++    {
++      uint8_t speed = get_xhc_port_speed(p);
++      if ((attach_port == 0U) || (speed == (uint8_t)XHCI_SPEED_SS))
++      {
++        attach_port = p;
++      }
++    }
++  }
++
++  if (attach_port != 0U)
++  {
++    xhci_psceg_params_t rh_params = { 0 };
++    uint32_t portsc_reg;
++    uint32_t reg_val;
++    xhci_oper_reg_params_t op_reg = get_xhci_op_registers();
++
++    rh_params.rhport = attach_port;
++    rh_params.dev_attach_flag = 1;
++    update_device_rh_params(&xhci_handle, rh_params);
++
++    portsc_reg = (uint32_t)((op_reg.xhci_op_base + PORTSC_REG_OFFSET +
++            (0x10U * ((uint64_t)attach_port - 1UL))) & 0x00000000ffffffffUL);
++    reg_val = RD_REG32(portsc_reg);
++    reg_val &= ~PORTSC_CLEAR_FLAGS;
++    reg_val |= USB3_PORTSC_20_CSC_MASK;
++    WR_REG32(portsc_reg, reg_val);
++
++    hcd_event_device_attach(attach_port, false);
++  }
++}
++
 +void hcd_dwc3_int_enable( uint8_t rhport )
 +{
 +  switch (rhport)
 +  {
 +    case SOCFPGA_USB3_HS_PORT:
 +      enable_xhci_interrupts();
++      hcd_dwc3_poll_connected_ports();
 +      break;
 +
 +    default: /* do nothing */
@@ -88231,9 +88296,15 @@ index 000000000..67de3816d
 +  (void) rhport;
 +  TU_ASSERT(usb_port_reset_end(rhport),);
 +
-+  hcd_enable_slot();
++  if (!hcd_enable_slot())
++  {
++    return;
++  }
 +
-+  hcd_send_address_cmd();
++  if (!hcd_send_address_cmd())
++  {
++    return;
++  }
 +}
 +
 +tusb_speed_t hcd_dwc3_port_speed_get( uint8_t rhport )
@@ -88365,7 +88436,7 @@ index 000000000..67de3816d
 +  if( ep_num == 0 )
 +  {
 +    configure_setup_stage(&xhci_handle, buffer, (usb_control_request_t *)&ctrl_req);
-+    ring_xhci_ep0_db(&xhci_handle.op_regs);
++    ring_xhci_ep0_db(&xhci_handle.op_regs, xhci_handle.dev_data.slot_id);
 +  }
 +  else
 +  {
@@ -88421,6 +88492,7 @@ index 000000000..67de3816d
 +  };
 +  uint8_t ep_num;
 +  int ep_dci;
++  int safety = 64;
 +
 +  xhci_event_trb_type_t trb_id;
 +
@@ -88431,6 +88503,13 @@ index 000000000..67de3816d
 +
 +  xhci_event_trb_t event_data;
 +
++  /*
++   * Drain the whole Event Ring. Processing only one TRB per IRQ drops
++   * Command Completion events that sit behind PSC (WRC) and leaves EHB set,
++   * so Enable Slot / Address Device wait forever.
++   */
++  while ((safety-- > 0) && xhci_has_pending_event(&xhci_handle))
++  {
 +  event_data = get_xhc_event(&xhci_handle);
 +
 +  trb_id =
@@ -88457,13 +88536,38 @@ index 000000000..67de3816d
 +      rh_params = handle_psceg_event(psc_event);
 +
 +      /* RH port id should be always less than maximum supported port */
-+      if ((rh_params.rhport < 1U) || (rh_params.rhport >
-+              xhci_handle.xhc_cap_ptr->hcsparams1_params.max_ports))
++      if ((rh_params.rhport < 1U) || (rh_params.rhport > hcd_dwc3_max_ports()))
 +      {
 +          break;
 +      }
 +      if (rh_params.dev_attach_flag == 1)
 +      {
++          uint8_t speed = get_xhc_port_speed((uint8_t)rh_params.rhport);
++
++          /*
++           * USB3 devices assert CCS on both the USB2 and USB3 root ports.
++           * If SuperSpeed is already present, ignore the HS companion attach
++           * so TinyUSB does not abandon the SS enum path mid-reset.
++           */
++          if (speed != (uint8_t)XHCI_SPEED_SS)
++          {
++            uint8_t sp;
++            bool ss_present = false;
++            for (sp = 1U; sp <= hcd_dwc3_max_ports(); sp++)
++            {
++              if (xhci_port_status(sp) &&
++                      (get_xhc_port_speed(sp) == (uint8_t)XHCI_SPEED_SS))
++              {
++                ss_present = true;
++                break;
++              }
++            }
++            if (ss_present)
++            {
++              break;
++            }
++          }
++
 +          hcd_event_device_attach(rh_params.rhport, in_isr);
 +          update_device_rh_params(&xhci_handle, rh_params);
 +      }
@@ -88485,7 +88589,7 @@ index 000000000..67de3816d
 +    default: /* do nothing */
 +      break;
 +  }
-+
++  } /* while pending events */
 +}
 +
 +bool hcd_evaluate_xhci_context( void )

@@ -45,14 +45,36 @@ else()
     add_compile_definitions(configBOOT_CORE=0)
 endif()
 
+# Make the SOC selection visible to the compiler here as well as in the
+# top-level CMakeLists.txt. Each sample is a standalone project that pulls
+# FreeRTOS in as a subproject, so definitions scoped to that subproject do not
+# reach the sample's own sources, which also need to know the target SOC.
+if(SOC STREQUAL "AGILEX5" OR SOC STREQUAL "AGILEX3" OR SOC STREQUAL "AGILEX27")
+    add_compile_definitions(${SOC})
+else()
+    message(FATAL_ERROR
+        "SOC must be set explicitly to AGILEX3, AGILEX5, or AGILEX27, "
+        "e.g. -DSOC=AGILEX27. Got: '${SOC}'")
+endif()
+
 # Memory origins for lscript.ld, resolved via linker --defsym since MEMORY
 # ORIGIN values must be compile-time constants, not C/ASM macros.
 if(SOC STREQUAL "AGILEX27")
     set(SOCFPGA_SRAM_RO_ORIGIN 0x80080000)
     set(SOCFPGA_SRAM_ORIGIN    0x80180000)
+    add_compile_definitions(AGILEX27)
+    set(XSPI_DATA_LANES 1 CACHE STRING "xSPI flash data lanes: 1, 2, 4 or 8")
+    add_compile_definitions(XSPI_DATA_LANES=${XSPI_DATA_LANES})
+    set(XSPI_OCTAL_MODE 118 CACHE STRING "xSPI 8-lane protocol: 118 (888 OPI is not supported)")
+    add_compile_definitions(XSPI_OCTAL_MODE=${XSPI_OCTAL_MODE})
+elseif(SOC STREQUAL "AGILEX3")
+    set(SOCFPGA_SRAM_RO_ORIGIN 0x82000000)
+    set(SOCFPGA_SRAM_ORIGIN    0x82100000)
+    add_compile_definitions(AGILEX3)
 else()
     set(SOCFPGA_SRAM_RO_ORIGIN 0x82000000)
     set(SOCFPGA_SRAM_ORIGIN    0x82100000)
+    add_compile_definitions(AGILEX5)
 endif()
 
 add_link_options(

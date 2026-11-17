@@ -11,6 +11,21 @@
 
 #include <stdint.h>
 
+#ifdef AGILEX27
+#include <stdbool.h>
+
+/* Values of the xSPI instruction NO_OF_IOS fields */
+#define XSPI_IO_SINGLE    0U
+#define XSPI_IO_DUAL      1U
+#define XSPI_IO_QUAD      2U
+#define XSPI_IO_OCTAL     3U
+
+int32_t qspi_xspi_init(void);
+void qspi_xspi_set_cmd_ios(uint8_t cmd_ios, bool opcode_ext);
+int32_t qspi_xspi_transfer(uint8_t opcode, uint32_t address,
+        uint8_t address_bytes, uint8_t dummy_cycles, uint8_t data_ios,
+        uint8_t *buffer, uint32_t size, bool read);
+#endif
 
 uint32_t qspi_is_busy(void);
 

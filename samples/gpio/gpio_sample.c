@@ -55,8 +55,9 @@
 
 /* Test configurations */
 
-#define PB_PIN         GPIO1_PIN4
-#define LED_PIN        GPIO0_PIN11
+/*PIN5 & PIN6 connected together via loopback mechanism in simics model */
+#define PB_PIN         GPIO1_PIN6
+#define LED_PIN        GPIO1_PIN5
 #define PINMUX_GPIO    (0x08U)
 #define PINMUX_MASK    (0x0FU)
 
@@ -79,11 +80,11 @@ static void config_pinmux(uint8_t pin)
     uint32_t reg_val;
     if (is_pin_gpio(pin) == false)
     {
-        printf("\n\r Configuring pinmux reg");
+        PRINT("Configuring pinmux reg for pin %u", (unsigned)pin);
         /* Change pin functionality to gpio */
         reg_val = RD_REG32(PINMUX_REG(pin));
         reg_val = (reg_val & ~PINMUX_MASK) | PINMUX_GPIO;
-        WR_REG32(PINMUX_REG(LED_PIN), reg_val);
+        WR_REG32(PINMUX_REG(pin), reg_val);
     }
 }
 

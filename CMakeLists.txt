@@ -27,6 +27,21 @@ elseif(SOC STREQUAL "AGILEX27")
     add_compile_definitions(AGILEX27)
 endif()
 
+# PLATFORM selects Simics vs hardware
+if(NOT (PLATFORM STREQUAL "SIMICS" OR PLATFORM STREQUAL "BOARD"))
+    message(STATUS "No Platform explicitly specified. Defaulting PLATFORM to SIMICS.")
+    set(PLATFORM "SIMICS" CACHE STRING "SIMICS or BOARD" FORCE)
+    add_compile_definitions(SIMICS)
+elseif(PLATFORM STREQUAL "BOARD")
+    message(STATUS "Platform explicitly set to BOARD.")
+    set(PLATFORM "BOARD" CACHE STRING "SIMICS or BOARD" FORCE)
+    add_compile_definitions(BOARD)
+elseif(PLATFORM STREQUAL "SIMICS")
+    message(STATUS "Platform explicitly set to SIMICS.")
+    set(PLATFORM "SIMICS" CACHE STRING "SIMICS or BOARD" FORCE)
+    add_compile_definitions(SIMICS)
+endif()
+
 include(${CMAKE_CURRENT_SOURCE_DIR}/tools/target_socfpga.cmake)
 
 find_program(TOOLCHAIN ${CMAKE_C_COMPILER} NO_CACHE)
@@ -56,6 +71,7 @@ message(STATUS "SOC : ${SOC}")
 message(STATUS "Core : ${CORE}")
 message(STATUS "Core Count : ${CORE_COUNT}")
 message(STATUS "Build Type : ${CMAKE_BUILD_TYPE}")
+message(STATUS "Platform : ${PLATFORM}")
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/tools/socfpga_build.cmake)
 
@@ -76,6 +92,19 @@ add_custom_target(apply_smp_patch ALL
 )
 
 add_library(freertos_socfpga STATIC)
+if(SOC STREQUAL "AGILEX5")
+    target_compile_definitions(freertos_socfpga PUBLIC AGILEX5)
+elseif(SOC STREQUAL "AGILEX3")
+    target_compile_definitions(freertos_socfpga PUBLIC AGILEX3)
+elseif(SOC STREQUAL "AGILEX27")
+    target_compile_definitions(freertos_socfpga PUBLIC AGILEX27)
+endif()
+
+if(PLATFORM STREQUAL "BOARD")
+    target_compile_definitions(freertos_socfpga PUBLIC BOARD)
+else()
+    target_compile_definitions(freertos_socfpga PUBLIC SIMICS)
+endif()
 
 # Set compile options based on build type
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -87,6 +116,30 @@ endif()
 add_subdirectory(FreeRTOS)
 add_dependencies(freertos_kernel apply_smp_patch)
 add_subdirectory(drivers)
+
+# socfpga_drivers is a separate OBJECT lib and does not inherit
+# freertos_socfpga PUBLIC defs, so apply PLATFORM here too.
+if(PLATFORM STREQUAL "BOARD")
+    target_compile_definitions(socfpga_drivers PUBLIC BOARD)
+else()
+    target_compile_definitions(socfpga_drivers PUBLIC SIMICS)
+endif()
+
+# SDMMC_DEV selects the card(SD/EMMC) init compiled into the SDMMC driver.
+if(NOT DEFINED SDMMC_DEV)
+    message(WARNING
+        "${Yellow}No SDMMC device specified. Defaulting SDMMC_DEV to SD.${ColourReset}")
+    set(SDMMC_DEV "SD" CACHE STRING "SD or EMMC" FORCE)
+endif()
+if(SDMMC_DEV STREQUAL "EMMC")
+    target_compile_definitions(socfpga_drivers PUBLIC SDMMC_DEV_EMMC)
+elseif(SDMMC_DEV STREQUAL "SD")
+    target_compile_definitions(socfpga_drivers PUBLIC SDMMC_DEV_SD)
+else()
+    message(FATAL_ERROR
+        "${Red}SDMMC_DEV must be SD or EMMC. Got '${SDMMC_DEV}'.${ColourReset}")
+endif()
+message(STATUS "SDMMC device : ${SDMMC_DEV}")
 
 get_property(driver_include_dirs TARGET socfpga_drivers PROPERTY INCLUDE_DIRECTORIES)
 target_include_directories(freertos_socfpga PUBLIC ${driver_include_dirs})

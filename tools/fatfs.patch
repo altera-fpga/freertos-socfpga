@@ -1173,7 +1173,7 @@ index 0000000..b13990f
 +        ullReadAddr = 512ull * (uint64_t) ulSectorNumber;
 +        if ((((size_t) pucBuffer) & (sizeof(size_t) - 1)) == 0)
 +        {
-+            sd_result = sdmmc_read_block_sync((uint64_t*) pucBuffer, ullReadAddr,
++            sd_result = sdmmc_read_block_sync(SDMMC_CTRL0, (uint64_t*) pucBuffer, ullReadAddr,
 +                    512ul, ulSectorCount);
 +        }
 +        else
@@ -1188,7 +1188,7 @@ index 0000000..b13990f
 +                {
 +                    ullReadAddr = 512ull *
 +                            ((uint64_t) ulSectorNumber + (uint64_t) ulSector);
-+                    sd_result = sdmmc_read_block_sync((uint64_t*) pucDMABuffer,
++                    sd_result = sdmmc_read_block_sync(SDMMC_CTRL0, (uint64_t*) pucDMABuffer,
 +                            512 * ulSectorNumber, 512ul, ulSectorCount);
 +
 +                    if (sd_result == 0)
@@ -1248,7 +1248,7 @@ index 0000000..b13990f
 +
 +        if ((((size_t) pucBuffer) & (sizeof(size_t) - 1)) == 0)
 +        {
-+            sd_result = sdmmc_write_block_sync((uint64_t*) pucBuffer, ullWriteAddr,
++            sd_result = sdmmc_write_block_sync(SDMMC_CTRL0, (uint64_t*) pucBuffer, ullWriteAddr,
 +                    512ul, ulSectorCount);
 +        }
 +        else
@@ -1264,7 +1264,7 @@ index 0000000..b13990f
 +                {
 +                    memcpy(pucDMABuffer, pucBuffer + 512ul * ulSector, 512ul);
 +                    ullWriteAddr = 512ull * (ulSectorNumber + ulSector);
-+                    sd_result = sdmmc_write_block_sync((uint64_t*) pucDMABuffer,
++                    sd_result = sdmmc_write_block_sync(SDMMC_CTRL0, (uint64_t*) pucDMABuffer,
 +                            ullWriteAddr, 512ul, 1);
 +
 +                    if (sd_result != 0)
@@ -1730,7 +1730,7 @@ index 0000000..b13990f
 +static BaseType_t prvSDDetect( void )
 +{
 +    int iReturn;
-+    if ( sdmmc_is_card_present() == 0 )
++    if ( sdmmc_is_card_present(SDMMC_CTRL0) == 0 )
 +    {
 +        iReturn = pdFALSE;
 +    }
@@ -1796,7 +1796,7 @@ index 0000000..b13990f
 +            printf("No SD card detected\n");
 +            return 0;
 +        }
-+        SD_state = sdmmc_init_card(PtrSectorNum);
++        SD_state = sdmmc_init_card(SDMMC_CTRL0, PtrSectorNum);
 +        xCardDetect.bLastPresent = pdTRUE;
 +        xCardDetect.bStableSignal = pdTRUE;
 +        return SD_state == 0 ? 1 : 0;

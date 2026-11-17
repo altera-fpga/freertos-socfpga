@@ -114,6 +114,12 @@ else()
 endif()
 
 
+if(PLATFORM STREQUAL "BOARD")
+    target_compile_definitions(freertos_socfpga PUBLIC BOARD)
+else()
+    target_compile_definitions(freertos_socfpga PUBLIC SIMICS)
+endif()
+
 # Set compile options based on build type
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     target_compile_options(freertos_socfpga PUBLIC ${DEFAULT_C_FLAGS_DEBUG})
@@ -125,13 +131,29 @@ add_subdirectory(FreeRTOS)
 add_dependencies(freertos_kernel apply_smp_patch)
 add_subdirectory(drivers)
 
-# xhci.c and other drivers compile as OBJECT lib socfpga_drivers — they do not
-# inherit freertos_socfpga PUBLIC defs. Apply PLATFORM here too.
+# socfpga_drivers is a separate OBJECT lib and does not inherit
+# freertos_socfpga PUBLIC defs, so apply PLATFORM here too.
 if(PLATFORM STREQUAL "BOARD")
     target_compile_definitions(socfpga_drivers PUBLIC BOARD)
 else()
     target_compile_definitions(socfpga_drivers PUBLIC SIMICS)
 endif()
+
+# SDMMC_DEV selects the card(SD/EMMC) init compiled into the SDMMC driver.
+if(NOT DEFINED SDMMC_DEV)
+    message(WARNING
+        "${Yellow}No SDMMC device specified. Defaulting SDMMC_DEV to SD.${ColourReset}")
+    set(SDMMC_DEV "SD" CACHE STRING "SD or EMMC" FORCE)
+endif()
+if(SDMMC_DEV STREQUAL "EMMC")
+    target_compile_definitions(socfpga_drivers PUBLIC SDMMC_DEV_EMMC)
+elseif(SDMMC_DEV STREQUAL "SD")
+    target_compile_definitions(socfpga_drivers PUBLIC SDMMC_DEV_SD)
+else()
+    message(FATAL_ERROR
+        "${Red}SDMMC_DEV must be SD or EMMC. Got '${SDMMC_DEV}'.${ColourReset}")
+endif()
+message(STATUS "SDMMC device : ${SDMMC_DEV}")
 
 get_property(driver_include_dirs TARGET socfpga_drivers PROPERTY INCLUDE_DIRECTORIES)
 target_include_directories(freertos_socfpga PUBLIC ${driver_include_dirs})

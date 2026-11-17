@@ -23,7 +23,13 @@ socfpga_variant_t socfpga_platform_get_variant(void)
 #elif defined(AGILEX27)
     return PLAT_AGILEX27;
 #else
-    /* Simics/KM: no BOOT_SCRATCH_POR1 in model */
+    uint32_t reg_val = RD_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_BOOT_SCRATCH_POR1);
+    
+    if ((reg_val & ALT_SYSMGR_SCRATCH_REG_POR_1_REVA_WORKAROUND_MASK) != 0U)
+    {
+        return PLAT_AGILEX5_REVA;
+    }
+
     return PLAT_AGILEX5_REVB;
 #endif
 }

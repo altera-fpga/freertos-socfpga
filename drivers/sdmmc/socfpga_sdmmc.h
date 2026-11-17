@@ -10,78 +10,22 @@
 #ifndef __SOCFPGA_SDMMC_H__
 #define __SOCFPGA_SDMMC_H__
 
-/**
- * @file socfpga_sdmmc.h
- * @brief File for the HAL APIs of SDMMC called by application layer.
- *
- */
+/*
+    File: SD/MMC Driver
 
-/**
- * @defgroup sdmmc SD/eMMC
- * @ingroup drivers
- * @brief APIs for SoC FPGA SD/eMMC driver.
- * @details
- * The SD/eMMC driver supports both High-Speed and Default-Speed modes
- * over the SD and eMMC protocols.
- *
- * SD cards support up to 25 MBps with a 4-bit data bus.
- * eMMC supports up to 50 MBps with an 8-bit data bus.
- *
- * To see example usage, see @ref sdmmc_rw_sample  "SDMMC Sample Application".
- * @{
- *
- */
+    File for the HAL APIs of SDMMC called by application layer.
 
-/**
- * @defgroup sdmmc_fns Functions
- * @ingroup sdmmc
- * SDMMC HAL APIs
- */
+    APIs for SoC FPGA SD/eMMC driver.
 
-/**
- * @defgroup sdmmc_structs Structures
- * @ingroup sdmmc
- * SDMMC Specific Structures
- */
+    The SD/eMMC driver supports both High-Speed and Default-Speed modes over
+    the SD and eMMC protocols.
 
-/**
- * @defgroup sdmmc_enums Enumerations
- * @ingroup sdmmc
- * SDMMC Specific Enumerations
- */
+    SD cards support up to 25 MBps with a 4-bit data bus. eMMC supports up to
+    50 MBps with an 8-bit data bus.
 
-/**
- * @defgroup sdmmc_macros Macros
- * @ingroup sdmmc
- * SDMMC Specific Macros
- */
+    To see example usage, see SDMMC Sample Application.
+*/
 
-/**
- * @addtogroup sdmmc_macros
- * @{
- */
-/**
- * @brief The SDMMC command types as defined by the protocol.
- */
-#define SDMMC_CMD_GO_IDLE_STATE         (0U)     /*!< SDMMC go idle state command */
-#define SDMMC_CMD_CHECK_OCR             (1U)     /*!< SDMMC check OP COND REG command */
-#define SDMMC_CMD_ALL_SEND_CID          (2U)     /*!< SDMMC send card ID command */
-#define SDMMC_CMD_SND_REL_ADDR          (3U)     /*!< SDMMC send rel card address command */
-#define SDMMC_CMD_SET_REL_ADD           (3U)     /*!< SDMMC set rel card address command */
-#define SDMMC_CMD_SWITCH                (6U)     /*!< SDMMC switch bus width command */
-#define SDMMC_CMD_SELECT_CARD           (7U)     /*!< SDMMC select card command */
-#define SDMMC_CMD_SEND_IF_COND          (8U)     /*!< SDMMC send IF condition command */
-#define SDMMC_CMD_SEND_EXT_CSD          (8U)     /*!< SDMMC send EXT CSD command */
-#define SDMMC_CMD_READ_CID              (9U)     /*!< SDMMC read CID command */
-#define SDMMC_CMD_SEND_CSD              (9U)     /*!< SDMMC send CSD command */
-#define SDMMC_CMD_STOP_TRANSMISSION     (12U)     /*!< SDMMC stop xfer command */
-#define SDMMC_CMD_SET_BLOCK_LEN         (16U)     /*!< SDMMC set block length command */
-#define SDMMC_CMD_READ_SINGLE_BLOCK     (17U)     /*!< SDMMC read single block command */
-#define SDMMC_CMD_READ_MULT_BLOCK       (18U)     /*!< SDMMC read multi block command */
-#define SDMMC_CMD_WRITE_SINGLE_BLOCK    (24U)     /*!< SDMMC write single block command */
-#define SDMMC_CMD_WRITE_MULT_BLOCK      (25U)     /*!< SDMMC write multi block command */
-#define SDMMC_CMD_READ_OCR              (41U)     /*!< SDMMC read OCR command */
-#define SDMMC_CMD_SEND_APP              (55U)     /*!< SDMMC send application specific command */
 
 /**
  * @brief The SDMMC arguments as defined by the protocol.
@@ -99,28 +43,32 @@
 #endif
 #define SDMMC_SET_EXT_BUS_WIDTH    (0x03B70200U)          /*!< Argument to set the bus width as 8*/
 
-/**
- * @brief The SDMMC response type as defined by the protocol.
- */
-#define SDMMC_NO_RESPONSE            (0U)        /*!< Used for no response commands*/
-#define SDMMC_LONG_RESPONSE          (1U)        /*!< Used for long response commands*/
-#define SDMMC_SHORT_RESPONSE         (2U)        /*!< Used for short response commands*/
-#define SDMMC_SHORT_RESPONSE_BUSY    (3U)        /*!< Used for short response with busy flag commands*/
+    Macros and variables for the SD/MMC driver.
+*/
+/*
+    Macro: SDMMC_CMD_GO_IDLE_STATE
 
-/**
- * @brief generic macros to support the driver.
- */
-#define SDMMC_DATA_XFER_NOT_PST    (0U)            /*!< Used for commands with no data xfer*/
-#define SDMMC_CMD_ID_CHECK_DI      (0U)          /*!< Used for responses with no command id*/
-#define SDMMC_CMD_CRC_CHECK_DI     (0U)          /*!< Used for responses with no crc*/
-#define SDMMC_DATA_XFER_PST        (1U)            /*!< Used for commands with data xfer*/
-#define SDMMC_IS_CARD_EMMC         (1U)          /*!< Check if the device is eMMC*/
-#define SDMMC_CMD_CRC_CHECK_EN     (1U)          /*!< Used for responses with crc*/
-#define SDMMC_CMD_ID_CHECK_EN      (1U)          /*!< Used for responses with cmd id*/
-#define SDMMC_REL_CARD_ADDRESS     (1U)          /*!< Default relative card address*/
-#define SDMMC_SINGLE_BLOCK         (1U)          /*!< Used for single block transaction*/
-#define SDMMC_EXT_CSD_SEC_NUM      (212U)          /*!< Used to extract number of sectors from csd */
-#define SDMMC_BLOCK_SIZE           (512U)          /*!< Size of block for each transaction*/
+    The SDMMC command types as defined by the protocol.
+*/
+#define SDMMC_CMD_GO_IDLE_STATE         (0U)     /* SDMMC go idle state command */
+#define SDMMC_CMD_CHECK_OCR             (1U)     /* SDMMC check OP COND REG command */
+#define SDMMC_CMD_ALL_SEND_CID          (2U)     /* SDMMC send card ID command */
+#define SDMMC_CMD_SND_REL_ADDR          (3U)     /* SDMMC send rel card address command */
+#define SDMMC_CMD_SET_REL_ADD           (3U)     /* SDMMC set rel card address command */
+#define SDMMC_CMD_SWITCH                (6U)     /* SDMMC switch bus width command */
+#define SDMMC_CMD_SELECT_CARD           (7U)     /* SDMMC select card command */
+#define SDMMC_CMD_SEND_IF_COND          (8U)     /* SDMMC send IF condition command */
+#define SDMMC_CMD_SEND_EXT_CSD          (8U)     /* SDMMC send EXT CSD command */
+#define SDMMC_CMD_READ_CID              (9U)     /* SDMMC read CID command */
+#define SDMMC_CMD_SEND_CSD              (9U)     /* SDMMC send CSD command */
+#define SDMMC_CMD_STOP_TRANSMISSION     (12U)     /* SDMMC stop xfer command */
+#define SDMMC_CMD_SET_BLOCK_LEN         (16U)     /* SDMMC set block length command */
+#define SDMMC_CMD_READ_SINGLE_BLOCK     (17U)     /* SDMMC read single block command */
+#define SDMMC_CMD_READ_MULT_BLOCK       (18U)     /* SDMMC read multi block command */
+#define SDMMC_CMD_WRITE_SINGLE_BLOCK    (24U)     /* SDMMC write single block command */
+#define SDMMC_CMD_WRITE_MULT_BLOCK      (25U)     /* SDMMC write multi block command */
+#define SDMMC_CMD_READ_OCR              (41U)     /* SDMMC read OCR command */
+#define SDMMC_CMD_SEND_APP              (55U)     /* SDMMC send application specific command */
 
 /**
  * @brief Controller index passed to the SDMMC APIs.
@@ -145,22 +93,28 @@
 /* end of group sdmmc_macros */
 
 
-/**
- * @brief SDMMC context structure
- * @ingroup sdmmc_structs
- */
+/*
+    Variable: sdmmc_context
+
+    SDMMC context structure
+*/
 struct sdmmc_context;
 
-/**
- * @addtogroup sdmmc_fns
- * @{
- */
+/*
+    Group: Functions
 
-/**
- * @brief Callback function type
- *
- * @param[in] xfer_flag Flag indicating the type of transfer completion.
- */
+    Entry points and callback signatures for the SD/MMC driver.
+*/
+
+/*
+    Callback: sdmmc_cb_fun
+
+    Callback function type
+
+    Parameters:
+
+        xfer_flag - Flag indicating the type of transfer completion.
+*/
 typedef void (*sdmmc_cb_fun)(int32_t xfer_flag);
 
 /**
@@ -330,10 +284,6 @@ uint32_t sdmmc_is_card_present(uint32_t ctrl);
  * @}
  */
 /* end of group sdmmc fns */
-
-/**
- * @}
- */
 /* end of group sdmmc */
 
 #endif/* __SOCFPGA_SDMMC__ */

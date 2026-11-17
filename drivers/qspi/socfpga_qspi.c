@@ -6,6 +6,12 @@
  * Driver implementation for QSPI
  */
 
+/*
+    File: QSPI Driver Implementation
+
+    Driver implementation for QSPI.
+*/
+
 #include <stdint.h>
 #include <stdio.h>
 #include "socfpga_qspi.h"
@@ -138,9 +144,9 @@ void qspi_disable_int(uint32_t mask)
 }
 #endif
 
-/**
- * @brief Set QSPI callback
- */
+/*
+    Set QSPI callback
+*/
 int32_t  qspi_set_callback(qspi_descriptor_t *qspi_handle, qspi_callback_t
         callback, void *puser_context)
 {
@@ -914,9 +920,9 @@ int32_t qspi_select_bank(uint32_t *bank_addr)
 }
 #endif
 
-/**
- * @brief Write indirectly to the QSPI flash page
- */
+/*
+    Write indirectly to the QSPI flash page
+*/
 int32_t qspi_page_write_indirect(uint32_t offset, uint8_t *data, uint32_t size,
         uint32_t *count)
 {
@@ -999,9 +1005,9 @@ int32_t qspi_page_write_indirect(uint32_t offset, uint8_t *data, uint32_t size,
 #endif
 }
 
-/**
- * @brief Write in indirect mode to QSPI flash bank
- */
+/*
+    Write in indirect mode to QSPI flash bank
+*/
 int32_t qspi_bank_write_indirect(uint32_t bank_offset, uint8_t *data, uint32_t
         size, uint32_t *w_count)
 {
@@ -1157,9 +1163,9 @@ int32_t qspi_indirect_write(uint32_t address, uint8_t *data, uint32_t size,
 }
 #endif
 
-/**
- * @brief Read data in indirect mode from QSPI flash
- */
+/*
+    Read data in indirect mode from QSPI flash
+*/
 #if QSPI_ENABLE_INT_MODE
 int32_t qspi_read_data(uint32_t size, uint8_t *data, uint32_t *count)
 {

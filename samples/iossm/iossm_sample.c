@@ -194,6 +194,11 @@ void iossm_task(void)
     vTaskDelete(NULL);
 }
 
+/*
+    Function: error_handler
+
+    Calls <iossm_read_ecc_status>.
+*/
 void error_handler(void)
 {
     uint32_t ecc_status;

@@ -6,10 +6,11 @@
  * Sample application for SoC FPGA timer
  */
 
-/**
- * @file timer_sample.c
- * @brief Sample Application for Timer
- */
+/*
+    File: Timer Sample
+
+    Sample Application for Timer
+*/
 
 #include <stdbool.h>
 #include <stdlib.h>
@@ -401,6 +402,9 @@ static void gic_check_masking(timer_handle_t timer_handle, uint32_t id)
             "timer interrupt taken after leaving critical section");
 }
 
+/*
+    Function: timer_task
+*/
 void timer_task(void)
 {
     timer_handle_t timer_handle;

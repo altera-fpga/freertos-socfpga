@@ -17,8 +17,17 @@
 #define XHCI_COMMAND_DOORBELL    (0U << USB3_DB_DB_TARGET_POS)  /* !< Doorbell target for command ring */
 
 /*
- * @brief ring the XHCI host controller command doorbell
- */
+    File: xHCI Doorbell Driver
+
+    Declares the xHCI Doorbell driver interface: 3 functions and 3
+    constants.
+*/
+
+/*
+    Function: ring_xhci_host_db
+
+    ring the XHCI host controller command doorbell
+*/
 void ring_xhci_host_db(void);
 
 /*

@@ -4,6 +4,12 @@
  * SPDX-License-Identifier: MIT-0
  */
 
+/*
+    File: Platform Driver
+
+    Driver for the Platform: 1 function and 1 type.
+*/
+
 #ifndef __SOCFPGA_PLATFORM_H__
 #define __SOCFPGA_PLATFORM_H__
 

@@ -6,10 +6,8 @@
  * Sample application for SoC FPGA sdmmc
  */
 
-/**
- * @file sdmmc_sample.c
- * @brief Sample Application for sdmmc operations.
- */
+/*
+    File: SD/MMC Sample
 
 /**
  * @defgroup sdmmc_rw_sample SD/eMMC
@@ -68,12 +66,22 @@ static uint8_t write_buffer[BLK_SIZE * BLK_CNT];
 static uint8_t read_buffer[BLK_SIZE * BLK_CNT];
 
 #if !USE_SYNC
+/*
+    Function: sdmmc_cb
+
+    Calls osal_semaphore_post.
+*/
 static void sdmmc_cb(int32_t state)
 {
     xfer_resp = state;
     osal_semaphore_post(xfer_lock);
 }
 
+/*
+    Function: wait_xfer_done
+
+    Calls osal_semaphore_wait.
+*/
 static void wait_xfer_done()
 {
     osal_semaphore_wait(xfer_lock, OSAL_TIMEOUT_WAIT_FOREVER);

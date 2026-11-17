@@ -56,8 +56,10 @@ osal_semaphore_def_t done_sem_mem;
 osal_semaphore_t done_sem;
 
 /*
- * @brief DMA done callback function
- */
+    Function: dma_done_callback
+
+    DMA done callback function
+*/
 
 void dma_done_callback(void *data)
 {

@@ -6,10 +6,11 @@
  * Sample application for gpio
  */
 
-/**
- * @file gpio_sample.c
- * @brief Sample Application for GPIO
- */
+/*
+    File: GPIO Sample
+
+    Sample Application for GPIO
+*/
 
 #include "FreeRTOS.h"
 #include "FreeRTOSConfig.h"
@@ -232,8 +233,11 @@ static int gpio_test_interrupts(gpio_handle_t input, gpio_handle_t output)
 #define PINMUX_MASK    (0x0FU)
 
 /*
- * @brief Check if the pin is configured as gpio in pinmux
- */
+    Function: is_pin_gpio
+
+    Check if the pin is configured as gpio in pinmux
+*/
+
 static bool is_pin_gpio(uint8_t pin)
 {
     uint32_t val;
@@ -243,8 +247,11 @@ static bool is_pin_gpio(uint8_t pin)
 }
 
 /*
- * @brief Configure the pin as gpio in pinmux
- */
+    Function: config_pinmux
+
+    Configure the pin as gpio in pinmux
+*/
+
 static void config_pinmux(uint8_t pin)
 {
     uint32_t reg_val;
@@ -258,10 +265,12 @@ static void config_pinmux(uint8_t pin)
     }
 }
 
-/**
- * @brief Open GPIO pins and configure them.
- * Write back the received push button state to the led.
- */
+/*
+    Function: gpio_task
+
+    Open GPIO pins and configure them. Write back the received push button
+    state to the led.
+*/
 void gpio_task(void)
 {
     uint8_t val;

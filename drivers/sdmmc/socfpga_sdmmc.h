@@ -91,7 +91,12 @@
 #define SDMMC_ARG_BUS_WIDTH        (2U)          /*!< Argument to set bus width as 4*/
 #define SDMMC_ARG_MASK_REL_ADD     (16U)          /*!< Argument mask for relative card address*/
 #define SDMMC_ARG_CHECK_PATTERN    (0x000001AAU)          /*!< Check pattern for echo back*/
+#ifdef AGILEX27
+/* HCS (bit30) + VDD 2.7–3.6V window — host uses 3.3V; 0x40010000 was only ~2.8V */
+#define SDMMC_ARG_SDHC_OCR         (0x40FF8000U)
+#else
 #define SDMMC_ARG_SDHC_OCR         (0x40010000U)          /*!< Argument for voltage negotiation*/
+#endif
 #define SDMMC_SET_EXT_BUS_WIDTH    (0x03B70200U)          /*!< Argument to set the bus width as 8*/
 
 /**
@@ -116,6 +121,15 @@
 #define SDMMC_SINGLE_BLOCK         (1U)          /*!< Used for single block transaction*/
 #define SDMMC_EXT_CSD_SEC_NUM      (212U)          /*!< Used to extract number of sectors from csd */
 #define SDMMC_BLOCK_SIZE           (512U)          /*!< Size of block for each transaction*/
+
+/**
+ * @brief Controller index passed to the SDMMC APIs.
+ * SM has one controller. KM has mmc0 and mmc1.
+ */
+#define SDMMC_CTRL0                (0U)
+#ifdef AGILEX27
+#define SDMMC_CTRL1                (1U)
+#endif
 
 /**
  * @brief Types of interrupts raised by the host controller.
@@ -153,6 +167,7 @@ typedef void (*sdmmc_cb_fun)(int32_t xfer_flag);
  * @brief Performs a single or multi-block read from a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl             Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pread_buffer     Pointer to the buffer where the read data will be stored.
  * @param[in] read_addr        The SD/eMMC address from which the data should be read.
  * @param[in] block_size       The size (in bytes) of each block to be read.
@@ -164,13 +179,14 @@ typedef void (*sdmmc_cb_fun)(int32_t xfer_flag);
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_read_block_sync(uint64_t *pread_buffer, uint64_t read_addr,
-        uint32_t block_size, uint32_t number_of_blocks);
+int32_t sdmmc_read_block_sync(uint32_t ctrl, uint64_t *pread_buffer,
+        uint64_t read_addr, uint32_t block_size, uint32_t number_of_blocks);
 
 /**
  * @brief Performs a single or multi-block write to a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl             Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pwrite_buffer    Pointer to the buffer containing the data to be written.
  * @param[in] write_addr       The SD/eMMC address to which the data should be written.
  * @param[in] block_size       The size (in bytes) of each block to be written.
@@ -182,13 +198,14 @@ int32_t sdmmc_read_block_sync(uint64_t *pread_buffer, uint64_t read_addr,
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_write_block_sync(uint64_t *pwrite_buffer, uint64_t write_addr,
-        uint32_t block_size, uint32_t number_of_blocks);
+int32_t sdmmc_write_block_sync(uint32_t ctrl, uint64_t *pwrite_buffer,
+        uint64_t write_addr, uint32_t block_size, uint32_t number_of_blocks);
 
 /**
  * @brief Performs a single or multi-block read from a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl                Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pread_buffer        Pointer to the buffer where the read data will be stored.
  * @param[in] read_addr           The SD/eMMC address from which the data should be read.
  * @param[in] block_size          The size (in bytes) of each block to be read.
@@ -201,14 +218,15 @@ int32_t sdmmc_write_block_sync(uint64_t *pwrite_buffer, uint64_t write_addr,
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_read_block_async(uint64_t *pread_buffer, uint64_t read_addr,
-        uint32_t block_size, uint32_t number_of_blocks, sdmmc_cb_fun
-        xfer_done_call_back);
+int32_t sdmmc_read_block_async(uint32_t ctrl, uint64_t *pread_buffer,
+        uint64_t read_addr, uint32_t block_size, uint32_t number_of_blocks,
+        sdmmc_cb_fun xfer_done_call_back);
 
 /**
  * @brief Performs a single or multi-block write to a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl             Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pwrite_buffer    Pointer to the buffer containing the data to be written.
  * @param[in] write_addr       The SD/eMMC address to which the data should be written.
  * @param[in] block_size       The size (in bytes) of each block to be written.
@@ -221,14 +239,15 @@ int32_t sdmmc_read_block_async(uint64_t *pread_buffer, uint64_t read_addr,
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_write_block_async(uint64_t *pwrite_buffer, uint64_t write_addr,
-        uint32_t block_size, uint32_t number_of_blocks, sdmmc_cb_fun
-        xfer_done_call_back);
+int32_t sdmmc_write_block_async(uint32_t ctrl, uint64_t *pwrite_buffer,
+        uint64_t write_addr, uint32_t block_size, uint32_t number_of_blocks,
+        sdmmc_cb_fun xfer_done_call_back);
 
 /**
  * @brief Performs the initialization sequence on the card.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl        Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] ptr_sec_num Pointer to the variable where the sector number will be stored.
  *
  * @return
@@ -236,16 +255,76 @@ int32_t sdmmc_write_block_async(uint64_t *pwrite_buffer, uint64_t write_addr,
  * - -EIO:    Card initialization failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_init_card(uint64_t *ptr_sec_num);
+int32_t sdmmc_init_card(uint32_t ctrl, uint64_t *ptr_sec_num);
+
+/**
+ * @brief Card uses byte addressing. Capacity is at most 2 GB.
+ */
+#define SDMMC_CARD_SDSC    0U
+
+/**
+ * @brief Card uses block addressing. Capacity is above 2 GB.
+ */
+#define SDMMC_CARD_SDHC    1U
+
+/**
+ * @brief Read the card type stored by sdmmc_init_card().
+ *
+ * Valid after a successful SD init. An eMMC build has no SDHC bit.
+ *
+ * @param[in]  ctrl      Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
+ * @param[out] card_type SDMMC_CARD_SDHC or SDMMC_CARD_SDSC.
+ *
+ * @return
+ * - 0:        Type was stored.
+ * - -EINVAL:  ctrl or card_type is not valid.
+ * - -ENOTSUP: This build initialized an eMMC device.
+ */
+int32_t sdmmc_get_card_type(uint32_t ctrl, uint32_t *card_type);
+
+/**
+ * @brief Select the 25 MHz default-speed host clock.
+ */
+#define DEF_SPEED_EN    1U
+
+/**
+ * @brief Select the 50 MHz high-speed host clock.
+ */
+#define DEF_SPEED_DI    0U
+
+/**
+ * @brief Default-speed host clock, in MHz.
+ */
+#define DEF_SPEED_MHZ    25U
+
+/**
+ * @brief High-speed host clock, in MHz.
+ */
+#define HIGH_SPEED_MHZ    50U
+
+/**
+ * @brief Switch the host clock after sdmmc_init_card().
+ *
+ * @param[in] ctrl  Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
+ * @param[in] speed DEF_SPEED_EN or DEF_SPEED_DI.
+ *
+ * @return
+ * - 0:       Clock was updated.
+ * - -EINVAL: ctrl or speed is not valid.
+ * - -EIO:    The controller did not report a stable clock.
+ */
+int32_t sdmmc_set_host_speed(uint32_t ctrl, uint32_t speed);
 
 /**
  * @brief Checks whether a card is detected.
+ *
+ * @param[in] ctrl Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  *
  * @return
  * - 1: Card is detected.
  * - 0: Card is not detected.
  */
-uint32_t sdmmc_is_card_present(void);
+uint32_t sdmmc_is_card_present(uint32_t ctrl);
 
 /**
  * @}

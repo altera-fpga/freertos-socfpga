@@ -20,9 +20,15 @@
 #define I3C_MAX_DEVICES    (8U)
 #define I3C_MAX_XFER       (16U)
 
+#ifdef AGILEX27
+#define I3C_CONTROLLER_REGISTER_BASE(inst)    (((inst) == I3C_INSTANCE1) \
+    ? 0x09050000   \
+    : 0x09051000)
+#else
 #define I3C_CONTROLLER_REGISTER_BASE(inst)    (((inst) == I3C_INSTANCE1) \
     ? 0x10DA0000   \
     : 0x10DA1000)
+#endif
 
 #define GET_I3C_INTERRUPT_ID(instance)    (((instance) == I3C_INSTANCE1) \
     ? I3C0IRQ : I3C1IRQ)
@@ -54,7 +60,11 @@
 #define RX_TX_DATA_PORT_SIZE    (4U)
 
 /*Reset manager peripheral reset register*/
+#ifdef AGILEX27
+#define PER1MODRST              (0x09161028U)
+#else
 #define PER1MODRST              (0x10D11028U)
+#endif
 #define PER1MODRST_I3C0_POS     (13U)
 #define PER1MODRST_I3C0_MASK    ((0x1U << PER1MODRST_I3C0_POS))
 

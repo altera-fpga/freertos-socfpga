@@ -51,3 +51,8 @@ ninja -C <build-dir> qspi-image
 For DMA-mode I2C samples, write buffers must be 32-bit DATA_CMD words with any
 required STOP/command bits already applied by the caller. DMA read buffers and
 all interrupt-mode buffers remain byte arrays.
+
+**2.2 I2C and I3C platforms**
+
+The I2C and I3C tests work for the SM Devkit only, given the right device
+address. The classic tests have been tested on Agilex27 Simics only.

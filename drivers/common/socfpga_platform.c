@@ -24,7 +24,7 @@ socfpga_variant_t socfpga_platform_get_variant(void)
     return PLAT_AGILEX27;
 #else
     uint32_t reg_val = RD_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_BOOT_SCRATCH_POR1);
-
+    
     if ((reg_val & ALT_SYSMGR_SCRATCH_REG_POR_1_REVA_WORKAROUND_MASK) != 0U)
     {
         return PLAT_AGILEX5_REVA;

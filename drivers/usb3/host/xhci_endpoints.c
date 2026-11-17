@@ -305,7 +305,7 @@ bool endpoint_transfer(struct xhci_data *xhci, int ep_num, uint8_t dir,
         INFO("Endpoint OUT transfer on endpoint - %d with bytes - %d ", ep_num,
                 buflen);
         fill_endpoint_transfer_ring(&xhci->msc_eps.ep_out, buffer, buflen);
-        ring_xhci_ep_doorbell(&xhci->op_regs, db_target);
+        ring_xhci_ep_doorbell(&xhci->op_regs, xhci->dev_data.slot_id, db_target);
     }
     /* In Transfer */
     else if (dir == 1U)
@@ -313,7 +313,7 @@ bool endpoint_transfer(struct xhci_data *xhci, int ep_num, uint8_t dir,
         INFO("Endpoint IN transfer on endpoint - %d with bytes - %d ", ep_num,
                 buflen);
         fill_endpoint_transfer_ring(&xhci->msc_eps.ep_in, buffer, buflen);
-        ring_xhci_ep_doorbell(&xhci->op_regs, db_target);
+        ring_xhci_ep_doorbell(&xhci->op_regs, xhci->dev_data.slot_id, db_target);
     }
     else
     {

@@ -471,6 +471,9 @@ int32_t smmu_enable(void)
     smmu_prepare_page_tables_1tb();
     smmu_prepare_context_1tb();
 
+    /* Tag USB DMA with the DT stream IDs before SMMUEN */
+    smmu_setup_usb_tbu_stream_ids();
+
 #ifdef AGILEX27
     /* The DMAC masters use stream ID 0 on Agilex27 */
     for (uint8_t i = 0U; i < (SMMU_MAX_STREAM_ID + 1U); i++)

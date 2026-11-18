@@ -33,27 +33,17 @@
     Callback signatures and enumerated values for the GIC Interrupt driver.
 */
 #define interrupt_min_interrupt_priority    14 /* Minimum interrupt priority for SoC FPGA. */
+#ifdef AGILEX27
+#define MAX_SPI_HPU_INTERRUPT    1020U /* Maximum GICv3 interrupt ID supported */
+#else
 #define MAX_SPI_HPU_INTERRUPT    274U /* Maximum number of interrupts */
+#endif
 
 /*
     Enum: socfpga_hpu_interrupt_t
 
-/**
- * @addtogroup intr_macros
- * @{
- */
-#define interrupt_min_interrupt_priority    14 /*!< Minimum interrupt priority for SoC FPGA.*/
-#ifdef AGILEX27
-#define MAX_SPI_HPU_INTERRUPT    1020U /*!< Maximum GICv3 interrupt ID supported */
-#else
-#define MAX_SPI_HPU_INTERRUPT    274U /*!< Maximum number of interrupts*/
-#endif
-/** @} */
-
-/**
- * @brief Interrupt IDs for SoC FPGA blocks.
- * @ingroup intr_enums
- */
+    Interrupt IDs for SoC FPGA blocks.
+*/
 typedef enum {
     /* System SGI */
     YIELD_CORE_INTR,

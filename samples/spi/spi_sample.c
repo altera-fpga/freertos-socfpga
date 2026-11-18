@@ -448,43 +448,7 @@ void spi_task(void)
     PRINT("SPI sample application completed");
 }
 #else
-/**
- * @defgroup spi_sample SPI
- * @ingroup samples
- *
- * Sample Application for SPI
- *
- * @details
- * @section spi_desc Description
- * This is a sample application to demonstrate the usage of SPI driver.
- * It writes data to an EEPROM using SPI and then reads it back.
- *
- * @section spi_pre Prerequisites
- * - A serial EEPROM with SPI interface must be connected to the SPI bus.
- *
- * @section spi_param Configurable Parameters
- * - SPI instance can be configured in @c SPI_INSTANCE macro.
- * - The memory address to write and read back can be configured in
- *   @c EEPROM_ADDR macro.
- * - The number of bytes to transfer can be configured in @c XFER_SIZE
- *   macro.
- * - Slave select can be configured in @c SLAVE_SELECT_NUM macro.
- * @note Ensure the instance and slave select are valid.
- * The EEPROM commands and address can vary depending on the EEPROM used.
- *
- * @section spi_how_to How to Run
- * 1. Follow the common README instructions to build and flash the application.
- * 2. Run the application on the board with the EEPROM connected.
- * 3. Observe the UART terminal for status messages.
- *
- * @section spi_result Expected Results
- * - The application sends the Write Enable and Write commands to store data in
- *   EEPROM.
- * - It then reads the data back using the Read command.
- * - The read and written data are compared, and a success message is printed
- *   on match.
- */
-
+/*
     Sample Application for SPI
 
     Description:

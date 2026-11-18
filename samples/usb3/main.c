@@ -27,7 +27,9 @@
 
 void run_samples( void *arg );
 void usb3_sample_task(void);
+#ifndef SIMICS
 static void load_bitstream();
+#endif
 
 /*
     Function: vApplicationTickHook
@@ -74,6 +76,7 @@ void vApplicationMallocFailedHook( void )
         ;
 }
 
+#ifndef SIMICS
 /*
     Function: load_bitstream
 
@@ -107,6 +110,7 @@ static void load_bitstream()
 
     PRINT("Loaded bitstream file successfully");
 }
+#endif
 
 
 /*

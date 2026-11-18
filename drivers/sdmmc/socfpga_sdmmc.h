@@ -27,9 +27,17 @@
 */
 
 
-/**
- * @brief The SDMMC arguments as defined by the protocol.
- */
+/*
+    Group: Macros
+
+    Macros and variables for the SD/MMC driver.
+*/
+
+/*
+    Macro: SDMMC_NO_CMD_ARG
+
+    The SDMMC arguments as defined by the protocol.
+*/
 #define SDMMC_NO_CMD_ARG           (0U)          /*!< No argument*/
 #define SDMMC_SET_ADDR             (1U)          /*!< Argument to set relative address as 1*/
 #define SDMMC_ARG_BUS_WIDTH        (2U)          /*!< Argument to set bus width as 4*/
@@ -43,8 +51,6 @@
 #endif
 #define SDMMC_SET_EXT_BUS_WIDTH    (0x03B70200U)          /*!< Argument to set the bus width as 8*/
 
-    Macros and variables for the SD/MMC driver.
-*/
 /*
     Macro: SDMMC_CMD_GO_IDLE_STATE
 
@@ -69,6 +75,33 @@
 #define SDMMC_CMD_WRITE_MULT_BLOCK      (25U)     /* SDMMC write multi block command */
 #define SDMMC_CMD_READ_OCR              (41U)     /* SDMMC read OCR command */
 #define SDMMC_CMD_SEND_APP              (55U)     /* SDMMC send application specific command */
+
+/*
+    Macro: SDMMC_NO_RESPONSE
+
+    The SDMMC response type as defined by the protocol.
+*/
+#define SDMMC_NO_RESPONSE            (0U)        /* Used for no response commands */
+#define SDMMC_LONG_RESPONSE          (1U)        /* Used for long response commands */
+#define SDMMC_SHORT_RESPONSE         (2U)        /* Used for short response commands */
+#define SDMMC_SHORT_RESPONSE_BUSY    (3U)        /* Used for short response with busy flag commands */
+
+/*
+    Macro: SDMMC_DATA_XFER_NOT_PST
+
+    generic macros to support the driver.
+*/
+#define SDMMC_DATA_XFER_NOT_PST    (0U)            /* Used for commands with no data xfer */
+#define SDMMC_CMD_ID_CHECK_DI      (0U)          /* Used for responses with no command id */
+#define SDMMC_CMD_CRC_CHECK_DI     (0U)          /* Used for responses with no crc */
+#define SDMMC_DATA_XFER_PST        (1U)            /* Used for commands with data xfer */
+#define SDMMC_IS_CARD_EMMC         (1U)          /* Check if the device is eMMC */
+#define SDMMC_CMD_CRC_CHECK_EN     (1U)          /* Used for responses with crc */
+#define SDMMC_CMD_ID_CHECK_EN      (1U)          /* Used for responses with cmd id */
+#define SDMMC_REL_CARD_ADDRESS     (1U)          /* Default relative card address */
+#define SDMMC_SINGLE_BLOCK         (1U)          /* Used for single block transaction */
+#define SDMMC_EXT_CSD_SEC_NUM      (212U)          /* Used to extract number of sectors from csd */
+#define SDMMC_BLOCK_SIZE           (512U)          /* Size of block for each transaction */
 
 /**
  * @brief Controller index passed to the SDMMC APIs.

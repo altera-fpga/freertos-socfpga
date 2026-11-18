@@ -9,32 +9,29 @@
 /*
     File: SD/MMC Sample
 
-/**
- * @defgroup sdmmc_rw_sample SD/eMMC
- * @ingroup samples
- *
- * Sample Application for SD/eMMC Block Read/Write Validation
- *
- * @details
- * @section sdmmc_des Description
- * This sample demonstrates the use of the SD/eMMC driver to perform block-level
- * read and write operations. On each controller it runs that check at default
- * speed (25 MHz) and high speed (50 MHz). The selected speed is printed before
- * each check. On KM it runs both speeds on mmc0 and mmc1.
- *
- * @section sdmmc_pre Prerequisites
- * - An SD card or eMMC device is present on each controller under test
- *
- * @section sdmmc_howto How to Run
- * - Follow the common README for build and flashing instructions.
- *
- * @section sdmmc_res Expected Results
- * - Data write to SD/eMMC is successful.
- * - Data read back matches the originally written pattern.
- *
- * @{
- */
-/** @} */
+    Sample Application for SD/eMMC Block Read/Write Validation
+
+    Group: Description
+
+    This sample demonstrates the use of the SD/eMMC driver to perform
+    block-level read and write operations. On each controller it runs that
+    check at default speed (25 MHz) and high speed (50 MHz). The selected
+    speed is printed before each check. On KM it runs both speeds on mmc0
+    and mmc1.
+
+    Group: Prerequisites
+
+    - An SD card or eMMC device is present on each controller under test
+
+    Group: How to Run
+
+    - Follow the common README for build and flashing instructions.
+
+    Group: Expected Results
+
+    - Data write to SD/eMMC is successful.
+    - Data read back matches the originally written pattern.
+*/
 
 
 #include <string.h>

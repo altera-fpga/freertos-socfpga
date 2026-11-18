@@ -78,25 +78,6 @@ static const uint32_t tbu_stream_id_addr[DMA_NUM_INSTANCE] =
 };
 #endif
 
-#ifdef AGILEX27
-static const uint32_t stream_ctrl_addr[DMA_NUM_INSTANCE] =
-{
-    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0,
-    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1
-};
-
-static const uint32_t stream_id_addr[DMA_NUM_INSTANCE] =
-{
-    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0,
-    SYS_MNGR_BASE_ADDR + SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1
-};
-
-static const uint32_t stream_id[DMA_NUM_INSTANCE] =
-{
-    DMA0_STREAM_ID, DMA1_STREAM_ID
-};
-#endif
-
 static uint32_t ch_offset_addr[DMA_NUM_CHANNELS] =
 {
     0x00000100U, 0x00000200U, 0x00000300U, 0x00000400U

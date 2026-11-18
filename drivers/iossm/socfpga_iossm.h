@@ -84,10 +84,8 @@ typedef void (*iossm_cb_handler_t)(void);
  */
 typedef void (*iossm_dbe_handler_t)(uint32_t err_type, uint32_t err_addr_offset);
 
-/**
- * @addtogroup iossm_enums
- * @{
- */
+/*
+    Group: Enumerations
 
     Enumerated values for the IOSSM driver.
 */
@@ -128,9 +126,8 @@ typedef enum
     IOSSM_CAL_STATE_UNKNOWN  /*!< No recognized calibration status bit is set. */
 } iossm_cal_state_t;
 
-/**
- * @}
- */
+/*
+    Group: Structures
 
     Structures for the IOSSM driver.
 */

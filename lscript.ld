@@ -1,10 +1,9 @@
 
 /* When this image is built as a hypervisor guest, HV_GUEST_LOAD_ADDR and
  * HV_GUEST_MEM_SIZE are injected via `--defsym=` from the root CMakeLists.txt
- * (gated by the HV_GUEST_BIN CMake option). The defaults below match the
- * original bare-metal layout (0x82000000, 2 GB) so builds without
- * HV_GUEST_BIN remain byte-identical to upstream. */
-_HV_GUEST_LOAD_ADDR = DEFINED(HV_GUEST_LOAD_ADDR) ? HV_GUEST_LOAD_ADDR : 0x82000000;
+ * (gated by the HV_GUEST_BIN CMake option). Without HV_GUEST_BIN the load
+ * address is the per-SOC SRAM_RO_ORIGIN from tools/target_socfpga.cmake. */
+_HV_GUEST_LOAD_ADDR = DEFINED(HV_GUEST_LOAD_ADDR) ? HV_GUEST_LOAD_ADDR : SRAM_RO_ORIGIN;
 _HV_GUEST_MEM_SIZE  = DEFINED(HV_GUEST_MEM_SIZE)  ? HV_GUEST_MEM_SIZE  : 0x7E000000;
 
 _STACK_SIZE = DEFINED(_STACK_SIZE) ? _STACK_SIZE : 0x2000;

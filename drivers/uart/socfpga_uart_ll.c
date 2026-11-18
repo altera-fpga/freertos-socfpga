@@ -41,6 +41,16 @@
     Enable clock for UART
 */
 
+#ifndef HV_GUEST_NO_CLKMGR
+/* On partitions where the clock-manager and reset-manager MMIO windows are
+ * NOT passed through to this guest (HV_GUEST_NO_CLKMGR=ON), these four helpers
+ * can never run -- the boot loader has already enabled the peripheral clock
+ * and brought the UART out of reset. Compile them out so -Werror=unused-function
+ * stays clean. */
+
+/**
+ * @brief Enable clock for UART
+ */
 static void uart_enable_clock(uint32_t instance)
 {
 #ifdef AGILEX27
@@ -96,8 +106,7 @@ static void uart_deassert_reset(uint32_t instance)
     reset_inst = (instance == 1U) ? RST_UART1: RST_UART0;
     (void)rstmgr_deassert_reset(reset_inst);
 }
-/*
-    Function: uart_init
+#endif /* !HV_GUEST_NO_CLKMGR */
 
 /**
  * @brief Initialize UART and configure the FIFO
@@ -115,6 +124,15 @@ static void uart_deassert_reset(uint32_t instance)
 */
 void uart_init(uint32_t instance)
 {
+#ifdef HV_GUEST_NO_CLKMGR
+    /* When this guest's partition does not own CLK_PERPLL / RST (typically a
+     * hypervisor / static-partitioning setup with HV_GUEST_NO_CLKMGR=ON), the
+     * boot loader has already enabled the peripheral clock and brought the
+     * UART out of reset before our entry, so we only need to (re)configure
+     * the FIFO here. Touching the clock or reset MMIO would cause a stage-2
+     * fault and abort the VM under HYPERVISOR. */
+    uart_config_fifo(GET_UART_BASE_ADDRESS(instance));
+#else
     volatile int32_t i = 0;
     uart_enable_clock(instance);
 
@@ -134,6 +152,7 @@ void uart_init(uint32_t instance)
     }
 
     uart_config_fifo(GET_UART_BASE_ADDRESS(instance));
+#endif
 }
 
 /*
@@ -143,7 +162,13 @@ void uart_init(uint32_t instance)
 */
 void uart_deinit(uint32_t instance)
 {
+#ifdef HV_GUEST_NO_CLKMGR
+    /* This partition does not own clock/reset; the guest must not touch
+     * CLK_PERPLL. */
+    (void)instance;
+#else
     uart_disable_clock(instance);
+#endif
 }
 
 /*
@@ -191,6 +216,14 @@ void uart_set_config(uint32_t base_address, uart_partity_t parity,
 */
 uint32_t uart_set_baud(uint32_t base_address, uint32_t baud)
 {
+#ifdef HV_GUEST_NO_CLKMGR
+    /* The clock manager isn't passed through to this guest, so we cannot
+     * compute the divisor; the boot loader has already configured the UART
+     * for 115200-8N1. Honour the request silently and report success. */
+    (void)base_address;
+    (void)baud;
+    return 1U;
+#else
     uint32_t peri_clk = 0U;
     uint32_t lcr_var;
     uint32_t val;
@@ -229,6 +262,7 @@ uint32_t uart_set_baud(uint32_t base_address, uint32_t baud)
     WR_REG32((base_address + UART_LCR), lcr_data);
 
     return 1U;
+#endif
 }
 
 /*

@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.5...3.28)
 
+# Hypervisor-guest / raw-.bin builds do not need SOF or PFG flash-image deps.
+# -DHYPERVISOR_GUEST=ON or -DHV_GUEST_BIN=ON may already be in the CMake cache when
+# this file is included from a sample (before FetchContent loads the SDK).
+if(HYPERVISOR_GUEST OR HV_GUEST_BIN)
+    message(STATUS "HV guest build: skipping SOF/PFG download_dep.cmake")
+    return()
+endif()
+
 # Set SOF Path
 if(NOT DEFINED SOF_PATH)
     set(SOF_PATH "${CMAKE_SOURCE_DIR}/ghrd_a5ed065bb32ae6sr0.sof" CACHE STRING "SOF File path" FORCE)

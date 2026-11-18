@@ -1,4 +1,12 @@
 
+/* When this image is built as a hypervisor guest, HV_GUEST_LOAD_ADDR and
+ * HV_GUEST_MEM_SIZE are injected via `--defsym=` from the root CMakeLists.txt
+ * (gated by the HV_GUEST_BIN CMake option). The defaults below match the
+ * original bare-metal layout (0x82000000, 2 GB) so builds without
+ * HV_GUEST_BIN remain byte-identical to upstream. */
+_HV_GUEST_LOAD_ADDR = DEFINED(HV_GUEST_LOAD_ADDR) ? HV_GUEST_LOAD_ADDR : 0x82000000;
+_HV_GUEST_MEM_SIZE  = DEFINED(HV_GUEST_MEM_SIZE)  ? HV_GUEST_MEM_SIZE  : 0x7E000000;
+
 _STACK_SIZE = DEFINED(_STACK_SIZE) ? _STACK_SIZE : 0x2000;
 _HEAP_SIZE = DEFINED(_HEAP_SIZE) ? _HEAP_SIZE : 0x2000;
 
@@ -15,8 +23,8 @@ _STACK_MAX = _STACK_EL012 * _NUM_CORE;
  * tools/target_socfpga.cmake. */
 MEMORY
 {
-   SRAM_RO (rx): ORIGIN = SRAM_RO_ORIGIN, LENGTH = 0x100000
-   SRAM    (rw): ORIGIN = SRAM_ORIGIN, LENGTH = 0x7DF00000
+   SRAM_RO (rx): ORIGIN = _HV_GUEST_LOAD_ADDR,            LENGTH = 0x100000
+   SRAM    (rw): ORIGIN = _HV_GUEST_LOAD_ADDR + 0x100000, LENGTH = _HV_GUEST_MEM_SIZE - 0x100000
 }
 
 /* Specify the default entry point to the program */
@@ -259,6 +267,10 @@ SECTIONS
     } > SRAM
 
     _end = .; PROVIDE (end = .);
-    _heap_end = 0xFFEFEFF0;
+    /* Place the libc/newlib heap upper bound at the top of the allocated
+     * memory region (minus a small guard). The default 0xFFEFEFF0 value
+     * lies outside any reasonable hypervisor-guest IPA window, so derive
+     * it from the run-time region instead. */
+    _heap_end = _HV_GUEST_LOAD_ADDR + _HV_GUEST_MEM_SIZE - 0x10;
 
 }

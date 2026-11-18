@@ -220,6 +220,28 @@ The following parameters can be specified during the CMake configuration stage:
   -DCORE_COUNT=<n>
   ```
 
+- **Normal vs. hypervisor-guest build**<br>
+  By default the SDK builds a **normal bare-metal** image (boots via ATF/U-Boot at EL3→EL1, load address `0x82000000`, owns clock/reset managers, can produce SD/QSPI images).
+
+  To build as an **AArch64 hypervisor guest** (e.g. HYPERVISOR), use the umbrella option:
+  ```bash
+  -DHYPERVISOR_GUEST=ON -DHYPERVISOR_LOAD_ADDR=0x90000000 -DHYPERVISOR_MEM_SIZE=0x04000000
+  ```
+  Or via the Makefile:
+  ```bash
+  make HYPERVISOR_GUEST=ON HYPERVISOR_LOAD_ADDR=0x90000000 HYPERVISOR_MEM_SIZE=0x04000000 <app>
+  ```
+
+  `HYPERVISOR_GUEST=ON` forces three orthogonal guards (also settable individually for non-HYPERVISOR hypervisors):
+
+  | CMake option | Effect when ON |
+  |--------------|----------------|
+  | `HV_GUEST_EL1` | Skip EL2-only MSRs in startup (`ICC_SRE_EL2`, `SP_EL1`/`SP_EL0` pre-seed) |
+  | `HV_GUEST_BIN` | Parametric linker IPA via `--defsym`; skip SOF/PFG and SD/QSPI image targets |
+  | `HV_GUEST_NO_CLKMGR` | Skip UART clock/reset MMIO; assume boot firmware already configured UART |
+
+  With all four flags **OFF** (the default), the image matches the normal standalone build.
+
 - **ATF Log Level**<br>
   The default ATF log level is set to `LOG_LEVEL_NOTICE`. To use a different ATF debug log level, specify it using:
   ```bash

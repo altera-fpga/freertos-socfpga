@@ -7,7 +7,7 @@
 [submodule "tools/ATF"]
 	path = tools/ATF
 	url = https://github.com/altera-innersource/applications.fpga.soc.arm-trusted-firmware-dev.git
-	branch = socfpga_v2.15.0
+	branch = socfpga_v2.15.1
 [submodule "fcs/libfcs"]
 	path = fcs/libfcs
 	url = https://github.com/altera-fpga/libfcs

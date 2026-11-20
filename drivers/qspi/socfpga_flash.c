@@ -70,6 +70,7 @@
 #include "socfpga_flash_adapter.h"
 #include "socfpga_flash.h"
 #include "socfpga_qspi.h"
+#include "socfpga_qspi_ll.h"
 
 #define FLASH_MAX_WAIT_TIME    0xFFFFFFFFU        /* Maximum wait time for mutex lock. */
 
@@ -716,7 +717,9 @@ int flash_read_sync(flash_handle_t flash_handle, uint32_t address,
 
     INFO("Read sync transfer started. Reading %d bytes of data starting from the offset 0x%x",
             size, address);
-    qspi_enable_int(QSPI_INDDONE_AND_XFERBRCH);
+
+    /* First chunk with IRQs off so ISR cannot race the task. */
+    qspi_disable_int(QSPI_XFER_LVLBRCH | QSPI_IND_OPDONE);
     ret = qspi_indirect_read(address, buffer, size, &r_count);
     if (ret != QSPI_OK)
     {
@@ -730,11 +733,34 @@ int flash_read_sync(flash_handle_t flash_handle, uint32_t address,
 
     if (r_count < size)
     {
-        if (osal_semaphore_wait(flash_handle->desc.sem, FLASH_MAX_WAIT_TIME) ==
-                false)
+        uint32_t irq_stat;
+
+        qspi_enable_int(QSPI_INDDONE_AND_XFERBRCH);
+
+        /* If done/watermark already pending while masked, service it now. */
+        irq_stat = qspi_get_int_status();
+        if ((irq_stat & (QSPI_IND_OPDONE | QSPI_XFER_LVLBRCH)) != 0U)
         {
-            ERROR("Read failed due to timesout");
-            return -ETIMEDOUT;
+            qspi_isr(&flash_handle->desc);
+        }
+
+        /*
+         * Always wait unless ISR already completed with IND_OPDONE and
+         * posted (bytes_left hits 0 only after a true done in the ISR).
+         */
+        if (flash_handle->desc.bytes_left > 0U)
+        {
+            if (osal_semaphore_wait(flash_handle->desc.sem,
+                    FLASH_MAX_WAIT_TIME) == false)
+            {
+                ERROR("Read failed due to timesout");
+                return -ETIMEDOUT;
+            }
+        }
+        else
+        {
+            /* ISR already finished + posted; consume the token. */
+            (void)osal_semaphore_wait(flash_handle->desc.sem, 0);
         }
     }
     qspi_disable_int(QSPI_XFER_LVLBRCH | QSPI_IND_OPDONE);

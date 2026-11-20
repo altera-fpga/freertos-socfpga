@@ -227,6 +227,31 @@ void qspi_isr(void *pparam){
                     pqspi_peripheral->bytes_left -= bytes_read;
                     pqspi_peripheral->buffer += bytes_read;
                     pqspi_peripheral->start_addr += bytes_read;
+
+                    /*
+                     * Finish only when software count is done AND controller
+                     * reports IND_OPDONE. Completing on bytes_left==0 alone
+                     * (e.g. watermark) can wake too early with a bad buffer
+                     * and break FPGA config on board.
+                     */
+                    if ((pqspi_peripheral->bytes_left == 0U) &&
+                            ((status & QSPI_IND_OPDONE) != 0U))
+                    {
+                        qspi_clear_indrd_op_status();
+                        if (pqspi_peripheral->is_async != 0U)
+                        {
+                            (*pqspi_peripheral->xqspi_callback)(QSPI_OK,
+                                    pqspi_peripheral->cb_usercontext);
+                            qspi_disable_int(QSPI_XFER_LVLBRCH |
+                                    QSPI_IND_OPDONE);
+                            pqspi_peripheral->is_busy = false;
+                        }
+                        else
+                        {
+                            /* Wake flash_read_sync waiting on the semaphore. */
+                            (void)osal_semaphore_post(pqspi_peripheral->sem);
+                        }
+                    }
                 }
                 else
                 {

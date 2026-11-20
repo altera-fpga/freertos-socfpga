@@ -15,11 +15,24 @@
 #include "arm_gic.h"
 
 #ifndef GIC_MAX_REDISTRIBUTORS
+#ifdef AGILEX27
     #ifdef configNUMBER_OF_CORES
         #define GIC_MAX_REDISTRIBUTORS    (configNUMBER_OF_CORES)
     #else
         #define GIC_MAX_REDISTRIBUTORS    (1U)
     #endif
+#else
+    /*
+     * Walk every redistributor on the die. A single-core image still has to
+     * find the redistributor of the PE ATF booted, which is not redistributor
+     * 0 when the boot core is an A76.
+     */
+    #ifdef configMAX_NUM_CORES
+        #define GIC_MAX_REDISTRIBUTORS    (configMAX_NUM_CORES)
+    #else
+        #define GIC_MAX_REDISTRIBUTORS    (4U)
+    #endif
+#endif
 #endif
 
 #define INTERRUPT_DCTRL_ENG0      (1U << 0U)
@@ -118,10 +131,12 @@ int32_t gic_get_redist_id(uint32_t affinity)
         index++;
     } while ((uint32_t)index <= gic_max_rd);
 
+#ifdef AGILEX27
     if (gic_max_rd == 0U)
     {
         return 0;
     }
+#endif
 
     return INTERRUPT_RETURN_ERROR; /* return -1 to signal not RD found */
 }

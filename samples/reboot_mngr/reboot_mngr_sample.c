@@ -93,17 +93,20 @@ void cold_reboot_callback(void *buff)
 void reboot_task(void)
 {
     int status;
+    
 #if (DO_COLD_BOOT == 1)
     PRINT("Cold reboot example");
     PRINT("Set user callback for cold boot");
     reboot_mngr_set_callback(cold_reboot_callback, REBOOT_COLD);
     PRINT("Triggering cold boot ...");
+    osal_delay_ms(2000);
     status = reboot_mngr_do_reboot(REBOOT_COLD);
 #else
     PRINT("Warm reboot example");
     PRINT("Set user callback for warm boot");
     reboot_mngr_set_callback(warm_reboot_callback, REBOOT_WARM);
     PRINT("Triggering warm boot ...");
+    osal_delay_ms(2000);
     status = reboot_mngr_do_reboot(REBOOT_WARM);
 #endif
     if (status != 0)

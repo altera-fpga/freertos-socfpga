@@ -6,6 +6,12 @@
  * Low level driver implementation for SoC FPGA SDMMC
  */
 
+/*
+    File: SD/MMC Low-Level Driver Implementation
+
+    Low level driver implementation for SoC FPGA SDMMC.
+*/
+
 #include <stdint.h>
 #include "osal_log.h"
 #include "socfpga_cache.h"
@@ -14,6 +20,22 @@
 #include "socfpga_sdmmc_ll.h"
 #include "socfpga_sdmmc_reg.h"
 #include "socfpga_clk_mngr_reg.h"
+
+/*
+ * Register helpers below use SRS_BASE_ADDR and HRS_BASE_ADDR. Both controllers
+ * share one register map, so the active window is selected before each call.
+ */
+static uint32_t sdmmc_io_base = SDMMC0_BASE_ADDR;
+
+#undef SRS_BASE_ADDR
+#undef HRS_BASE_ADDR
+#define SRS_BASE_ADDR    sdmmc_io_base
+#define HRS_BASE_ADDR    sdmmc_io_base
+
+void sdmmc_ll_set_base(uint32_t base)
+{
+    sdmmc_io_base = base;
+}
 
 
 #define SINGLE_BLOCK              (0U)
@@ -65,6 +87,9 @@
 #define RESET_SOFTPHY                (1U << 6U)
 #define RESET_SDMMC                  (1U << 7U)
 #define RESET_SDMMC_ECC              ((uint32_t)1 << 15U)
+/* KM PER0MODRST: SDMMC1_SOFTPHY_RESET is bit 8, SDMMC1_RESET is bit 9. */
+#define RESET_SDMMC1_SOFTPHY         (1U << 8U)
+#define RESET_SDMMC1                 (1U << 9U)
 #define IS_CARD_READY                ((uint32_t)1 << 31U)
 #define END_DESCRIPTOR               (1U << 1U)
 #define EN_DMA_INT                   (1U << 2U)
@@ -85,9 +110,9 @@ static void config_phy_xfer_params(void);
 static void sdmmc_enable_cmd_int(void);
 static void sdmmc_enable_xfer_int(void);
 
-/**
- * @brief Set up the command parameters and send the command to the card.
- */
+/*
+    Set up the command parameters and send the command to the card.
+*/
 int32_t sdmmc_send_command(const cmd_parameters_t *params)
 {
     uint32_t count = 0;
@@ -175,9 +200,9 @@ int32_t sdmmc_send_command(const cmd_parameters_t *params)
     return CMD_SND_OK;
 }
 
-/**
- * @brief Configure the host for data transmission and reception.
- */
+/*
+    Configure the host for data transmission and reception.
+*/
 void sdmmc_set_xfer_config(cmd_parameters_t const *params)
 {
     uint32_t srs11_reg_value = 0;
@@ -233,9 +258,9 @@ void sdmmc_set_xfer_config(cmd_parameters_t const *params)
     }
 }
 
-/**
- * @brief Set up DMA attributes.
- */
+/*
+    Set up DMA attributes.
+*/
 void sdmmc_set_up_xfer(dma_descriptor_t *pdesc, uint64_t *buff,
         uint32_t block_size, uint32_t block_ct)
 {
@@ -281,9 +306,9 @@ void sdmmc_set_up_xfer(dma_descriptor_t *pdesc, uint64_t *buff,
     WR_REG32(SRS_BASE_ADDR + SDMMC_SRS01, val);
 }
 
-/**
- * @brief Initialize sdmmc host configuration
- */
+/*
+    Initialize sdmmc host configuration
+*/
 void sdmmc_init_configs(uint32_t emmc_bus_width, uint32_t def_speed)
 {
     uint32_t srs10_reg_value = 0;
@@ -328,6 +353,60 @@ void sdmmc_init_configs(uint32_t emmc_bus_width, uint32_t def_speed)
     config_phy_xfer_params();
 }
 
+int32_t sdmmc_set_host_clock(uint32_t def_speed)
+{
+    uint32_t srs10_reg_value;
+    uint32_t srs11_reg_value;
+    uint32_t freq_sel;
+    uint32_t i;
+
+    if ((def_speed != 0U) && (def_speed != 1U))
+    {
+        return CTRL_CONFIG_FAIL;
+    }
+
+    freq_sel = (def_speed == 1U) ? FREQ_SEL_25MHz : FREQ_SEL_50MHz;
+
+    /* SD clock must be off before the divider changes. */
+    srs11_reg_value = RD_REG32(SRS_BASE_ADDR + SDMMC_SRS11);
+    srs11_reg_value &= ~(SDMMC_SRS11_SDCE_MASK | SDMMC_SRS11_SRDAT_MASK |
+            SDMMC_SRS11_SRCMD_MASK | SDMMC_SRS11_SRFA_MASK);
+    WR_REG32(SRS_BASE_ADDR + SDMMC_SRS11, srs11_reg_value);
+
+    srs11_reg_value &= ~SDMMC_SRS11_SDCFSL_MASK;
+    srs11_reg_value |= freq_sel << SDMMC_SRS11_SDCFSL_POS;
+    srs11_reg_value |= SDMMC_SRS11_ICE_MASK;
+    WR_REG32(SRS_BASE_ADDR + SDMMC_SRS11, srs11_reg_value);
+
+    for (i = 0U; i < 100000U; i++)
+    {
+        if ((RD_REG32(SRS_BASE_ADDR + SDMMC_SRS11) & SDMMC_SRS11_ICS_MASK) !=
+                0U)
+        {
+            break;
+        }
+    }
+    if ((RD_REG32(SRS_BASE_ADDR + SDMMC_SRS11) & SDMMC_SRS11_ICS_MASK) == 0U)
+    {
+        return CTRL_CONFIG_FAIL;
+    }
+
+    srs10_reg_value = RD_REG32(SRS_BASE_ADDR + SDMMC_SRS10);
+    srs10_reg_value &= ~SDMMC_SRS10_HSE_MASK;
+    if (def_speed == 0U)
+    {
+        srs10_reg_value |= HIGH_SPEED_MODE << SDMMC_SRS10_HSE_POS;
+    }
+    WR_REG32(SRS_BASE_ADDR + SDMMC_SRS10, srs10_reg_value);
+
+    srs11_reg_value = RD_REG32(SRS_BASE_ADDR + SDMMC_SRS11);
+    srs11_reg_value &= ~(SDMMC_SRS11_SRDAT_MASK | SDMMC_SRS11_SRCMD_MASK |
+            SDMMC_SRS11_SRFA_MASK);
+    srs11_reg_value |= SDMMC_SRS11_SDCE_MASK;
+    WR_REG32(SRS_BASE_ADDR + SDMMC_SRS11, srs11_reg_value);
+    return CTRL_CONFIG_PASS;
+}
+
 /**
  * @brief Parse and read relative card address from the response.
  */
@@ -338,9 +417,9 @@ void sd_read_response_rel_addr(card_data_t *pxcard)
     pxcard->relative_address = ((uint64_t)srs04_reg_value >> 16U) & 0xFFFFUL;
 }
 
-/**
- * @brief Reset all sdmmc host configurations.
- */
+/*
+    Reset all sdmmc host configurations.
+*/
 int32_t sdmmc_reset_configs(void)
 {
     uint32_t count = 0;
@@ -370,9 +449,9 @@ int32_t sdmmc_reset_configs(void)
     return CTRL_CONFIG_PASS;
 }
 
-/**
- * @brief Configure the sdmmc combo-phy
- */
+/*
+    Configure the sdmmc combo-phy
+*/
 int32_t sdmmc_init_phy(void)
 {
     uint32_t reg_value;
@@ -411,9 +490,12 @@ int32_t sdmmc_init_phy(void)
 
 }
 
-/**
- * @brief Program phy registers.
- */
+/*
+    Function: program_reg
+
+    Program phy registers.
+*/
+
 static void program_reg(uint32_t val, uint32_t reg_add)
 {
     reg_add &= REG_ADD_LSB_MASK;
@@ -421,9 +503,12 @@ static void program_reg(uint32_t val, uint32_t reg_add)
     WR_REG32(HRS_BASE_ADDR + SDMMC_HRS05, val);
 }
 
-/**
- * @brief Reset all dll registers.
- */
+/*
+    Function: reset_dll
+
+    Reset all dll registers.
+*/
+
 static int32_t reset_dll(void)
 {
     uint32_t reg_val;
@@ -448,9 +533,12 @@ static int32_t reset_dll(void)
     return CTRL_CONFIG_PASS;
 }
 
-/**
- * @brief Program host configuration for cmd/xfer.
- */
+/*
+    Function: prgm_host_config
+
+    Program host configuration for cmd/xfer.
+*/
+
 static void prgm_host_config(void)
 {
     uint32_t reg_val;
@@ -476,9 +564,9 @@ static void prgm_host_config(void)
     WR_REG32(HRS_BASE_ADDR + SDMMC_HRS10, reg_val);
 }
 
-/**
- * @brief Calculate the sector count of the sd card.
- */
+/*
+    Calculate the sector count of the sd card.
+*/
 uint64_t sdmmc_read_sector_count(void)
 {
     /*C_SIZE is parsed from bit 40 to 61*/
@@ -499,99 +587,103 @@ uint64_t sdmmc_read_sector_count(void)
     return sector_count;
 }
 
-/**
- * @brief Reset the sdmmc peripherel.
- */
-int32_t sdmmc_reset_per0(void)
+#ifndef SIMICS
+/* Assert a reset bit, release it, and wait until the bit reads clear. */
+static int32_t sdmmc_release_reset_bit(uint32_t bit)
 {
     uint32_t reg_add_val;
-    uint32_t count = 0;
-
-#if SOFTPHY_CLK_200_MHZ
-    /*The clock gated to combo-phy is 200MHz instead of 800MHz.
-     * Dividing the combo-phy clock by 1 instead of 4
-     * to make the combo-phy to its optimal
-     * clock frequency.
-     */
-    reg_add_val = RD_REG32(PER0MODRST_ADDR);
-    /*Assert the sdmmc module reset signal*/
-    reg_add_val |= RESET_SOFTPHY;
-    reg_add_val |= RESET_SDMMC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    uint32_t read_val = RD_REG32(CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV);
-
-    /*divide the clock by 1*/
-    read_val &= ~(0x30000U);
-    WR_REG32((CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV), read_val);
-#endif
+    uint32_t count;
 
     reg_add_val = RD_REG32(PER0MODRST_ADDR);
-    reg_add_val |= RESET_SOFTPHY;
+    reg_add_val |= bit;
     WR_REG32(PER0MODRST_ADDR, reg_add_val);
 
-    reg_add_val &= ~RESET_SOFTPHY;
+    reg_add_val &= ~bit;
     WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    /*Host requires some delay to reset*/
     count = RESET_TIMEOUT;
-
-    while ((RD_REG32(PER0MODRST_ADDR) & RESET_SOFTPHY) == (1U << 6U))
+    while ((RD_REG32(PER0MODRST_ADDR) & bit) == bit)
     {
         if (count == 0U)
         {
             ERROR("RESET FAILED");
             return CTRL_CONFIG_FAIL;
         }
-        else
-        {
-            count--;
-        }
-    }
-
-    reg_add_val |= RESET_SDMMC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-
-    reg_add_val &= ~RESET_SDMMC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    /*Host requires some delay to reset*/
-    count = RESET_TIMEOUT;
-
-    while ((RD_REG32(PER0MODRST_ADDR) & RESET_SDMMC) == (1U << 7U))
-    {
-        if (count == 0U)
-        {
-            ERROR("RESET FAILED");
-            return CTRL_CONFIG_FAIL;
-        }
-        else
-        {
-            count--;
-        }
-    }
-
-    reg_add_val |= RESET_SDMMC_ECC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-
-    reg_add_val &= ~RESET_SDMMC_ECC;
-    WR_REG32(PER0MODRST_ADDR, reg_add_val);
-    while ((RD_REG32(PER0MODRST_ADDR) & RESET_SDMMC_ECC) ==
-            ((uint32_t)1U << 15U))
-    {
-        if (count == 0U)
-        {
-            ERROR("RESET FAILED");
-            return CTRL_CONFIG_FAIL;
-        }
-        else
-        {
-            count--;
-        }
+        count--;
     }
     return CTRL_CONFIG_PASS;
 }
+#endif
 
 /**
- * @brief Enable the extended read,write and command mode.
+ * @brief Reset the sdmmc peripherel.
+ * Controller 0 uses soft-PHY bit 6, host bit 7, and the ECC bit.
+ * On KM, controller 1 uses soft-PHY bit 8 and host bit 9.
  */
+int32_t sdmmc_reset_per0(uint32_t ctrl)
+{
+    uint32_t softphy = RESET_SOFTPHY;
+    uint32_t host = RESET_SDMMC;
+    uint32_t reg_add_val;
+
+#ifdef AGILEX27
+    if (ctrl != 0U)
+    {
+        softphy = RESET_SDMMC1_SOFTPHY;
+        host = RESET_SDMMC1;
+    }
+#else
+    (void)ctrl;
+#endif
+
+#ifdef SIMICS
+    /*
+     * Do not assert reset. A busy-wait plus clock reprogramming stalls the
+     * model and starves the UART flush task. Release the bits instead.
+     */
+    reg_add_val = RD_REG32(PER0MODRST_ADDR);
+    reg_add_val &= ~(softphy | host);
+    if (ctrl == 0U)
+    {
+        reg_add_val &= ~RESET_SDMMC_ECC;
+    }
+    WR_REG32(PER0MODRST_ADDR, reg_add_val);
+    return CTRL_CONFIG_PASS;
+#else
+    int32_t ret;
+
+#if SOFTPHY_CLK_200_MHZ
+    if (ctrl == 0U)
+    {
+        /* Combo-PHY clock is 200 MHz here, so divide by 1 instead of 4. */
+        reg_add_val = RD_REG32(PER0MODRST_ADDR);
+        reg_add_val |= RESET_SOFTPHY | RESET_SDMMC;
+        WR_REG32(PER0MODRST_ADDR, reg_add_val);
+        reg_add_val = RD_REG32(CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV);
+        reg_add_val &= ~(0x30000U);
+        WR_REG32((CLK_MNGR_BASE_ADDR + MAINPLL_CLK_MNGR_NOCDIV), reg_add_val);
+    }
+#endif
+
+    ret = sdmmc_release_reset_bit(softphy);
+    if (ret != CTRL_CONFIG_PASS)
+    {
+        return ret;
+    }
+    ret = sdmmc_release_reset_bit(host);
+    if ((ret != CTRL_CONFIG_PASS) || (ctrl != 0U))
+    {
+        return ret;
+    }
+    return sdmmc_release_reset_bit(RESET_SDMMC_ECC);
+#endif
+}
+
+/*
+    Function: config_phy_xfer_params
+
+    Enable the extended read,write and command mode.
+*/
+
 static void config_phy_xfer_params(void)
 {
     uint32_t hrs09_reg_val;
@@ -609,9 +701,9 @@ static void config_phy_xfer_params(void)
     WR_REG32(HRS_BASE_ADDR + SDMMC_HRS09, hrs09_reg_val);
 }
 
-/**
- * @brief Parse the response and check if the card is ready.
- */
+/*
+    Parse the response and check if the card is ready.
+*/
 uint32_t sdmmc_is_card_ready(void)
 {
     uint32_t card_read_status = (RD_REG32(SRS_BASE_ADDR + SDMMC_SRS04) &
@@ -621,64 +713,78 @@ uint32_t sdmmc_is_card_ready(void)
 }
 
 /**
- * @brief Parse the response and check the card type.
+ * @brief Parse the OCR response and record SDHC or SDSC.
+ * CCS is bit 30. Bit 31 is the power-up ready bit.
  */
 void sd_get_card_type(card_data_t *pxcard)
 {
     pxcard->card_type = ((RD_REG32(SRS_BASE_ADDR + SDMMC_SRS04) &
-            ((uint32_t)1 << 31U)) == ((uint32_t)1 << 31U))
+            ((uint32_t)1U << 30U)) != 0U)
             ? SDHC_DETECTED : SDSC_DETECTED;
 }
 
-/**
- * @brief Enable command interrupts.
- */
+/*
+    Function: sdmmc_enable_cmd_int
+
+    Enable command interrupts.
+*/
+
 static void sdmmc_enable_cmd_int(void)
 {
     WR_REG32(SRS_BASE_ADDR + SDMMC_SRS14, EN_CMD_INT);
     WR_REG32(SRS_BASE_ADDR + SDMMC_SRS13, EN_CMD_INT);
 }
 
-/**
- * @brief Enable transaction interrupts.
- */
+/*
+    Function: sdmmc_enable_xfer_int
+
+    Enable transaction interrupts.
+*/
+
 static void sdmmc_enable_xfer_int(void)
 {
     WR_REG32(SRS_BASE_ADDR + SDMMC_SRS14, EN_XFER_INT);
     WR_REG32(SRS_BASE_ADDR + SDMMC_SRS13, EN_XFER_INT);
 }
 
-/**
- * @brief Clear sdmmc interrupt flags.
- */
+/*
+    Clear sdmmc interrupt flags.
+*/
 void sdmmc_clear_int(void)
 {
     WR_REG32(SRS_BASE_ADDR + SDMMC_SRS14, CLEAR_INT);
     WR_REG32(SRS_BASE_ADDR + SDMMC_SRS13, CLEAR_INT);
 }
 
-/**
- * @brief Read interrupt status register.
- */
+/*
+    Read interrupt status register.
+*/
 uint32_t sdmmc_get_int_status(void)
 {
     return RD_REG32(SRS_BASE_ADDR + SDMMC_SRS12);
 }
 
-/**
- * @brief Disable interrupts for data and response triggers.
- */
+/*
+    Disable interrupts for data and response triggers.
+*/
 void sdmmc_disable_int(void)
 {
     WR_REG32(SRS_BASE_ADDR + SDMMC_SRS12, CLEAR_INT);
 }
 
 
-/**
- * @brief Check if the SD/eMMC card detected.
- */
+/*
+    Check if the SD/eMMC card detected.
+*/
 uint32_t sdmmc_is_card_detected(void)
 {
+#ifdef SIMICS
+    /*
+     * Simics does not model a reliable SRS09 Card Inserted (CI) bit so assume card is present 
+     * 
+     */
+    return CARD_DETECTED;
+#else
     /*INFO:sdmmc_is_card_detected is used to check if the card is detected or not.
        The detection bitfield is always set regardless of the presence or absence of the card.*/
     uint32_t srs09_reg_value;
@@ -687,4 +793,5 @@ uint32_t sdmmc_is_card_detected(void)
     srs09_reg_value = RD_REG32(SRS_BASE_ADDR + SDMMC_SRS09);
     card_check = (srs09_reg_value >> SDMMC_SRS09_CI_POS) & CARD_DETECTED;
     return card_check;
+#endif
 }

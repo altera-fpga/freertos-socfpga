@@ -6,12 +6,26 @@
  * Register definitions for SoC FPGA i2c block
  */
 
+/*
+    File: I2C Registers
+
+    Register definitions for SoC FPGA i2c block.
+
+    The definitions fall into the I2C_INTR_*, I2C_TX_*, I2C_CLR_*,
+    I2C_RAW_*, I2C_COMP_* and I2C_CON_* families, plus 22 smaller groups.
+*/
+
 #ifndef __SOCFPGA_I2C_REG_H__
 #define __SOCFPGA_I2C_REG_H__
 
 /* Get base addr */
+#ifdef AGILEX27
+#define GET_I2C_BASE_ADDR(instance)       ((uint32_t)(0x0904B000U + \
+    ((instance) * 0x1000U)))
+#else
 #define GET_I2C_BASE_ADDR(instance)       ((uint32_t)(0x10C02800U + \
     ((instance) * 0x100U)))
+#endif
 
 /* I2C Control Register */
 #define I2C_CON                                           0x0000U

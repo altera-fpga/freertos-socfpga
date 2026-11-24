@@ -36,21 +36,15 @@ VENV_PIP_INSTALL := $(VENV_PIP) install $(PIP_PROXY) --no-cache-dir --timeout 12
 
 CMAKE_COMMAND = cmake
 
-#Doxygen output path
-DOXYGEN_PATH := docs
+# -------------------------
+# Natural Docs Documentation
+# -------------------------
+# Conventions and setup instructions: docs/NATURALDOCS_GUIDE.md
+# Natural Docs 1.4 is supplied by the ARC resource 'naturaldocs'. Override ARC
+# with an empty value if NaturalDocs is already in PATH:  make docs ARC=
 
-# Natural Docs (read-only site install; we only ever read from it)
-NATURALDOCS_HOME    := /p/psg/ctools/naturaldocs/1.4/platform
-NATURALDOCS_BIN     := $(NATURALDOCS_HOME)/NaturalDocs
-# Our own writable dirs (project dir holds Menu.txt + build cache)
-NATURALDOCS_OUT     := docs_naturaldocs
-NATURALDOCS_PROJECT := .naturaldocs
-# Source tree(s) to document (each becomes its own -i flag)
-NATURALDOCS_SRC     := drivers samples FreeRTOS/Demo/SOCFPGA/apps
-# NOTE: ND uses "basic language support" for C, so only files that contain
-# Natural Docs comments (e.g. drivers/uart, drivers/i2c) appear in the output.
-# Sub-dirs to skip while scanning (each becomes its own -xi flag; e.g. build)
-NATURALDOCS_EXCLUDE :=
+ND_DIR		:= docs/naturaldocs
+ARC			?= arc shell naturaldocs --
 
 #Specify build type
 BUILD_TYPE ?= Release
@@ -63,7 +57,27 @@ RSU_TYPE ?= rsu_sdcard
 SOC ?= AGILEX5
 # Warn when SOC was not given on the command line or in the environment.
 ifeq ($(origin SOC),file)
-$(warning SOC not specified, defaulting to AGILEX5. Pass SOC=AGILEX5, SOC=AGILEX3 or SOC=AGILEX27 to select explicitly.)
+$(warning $(YELLOW)$(BOLD)SOC not specified, defaulting to AGILEX5. Pass SOC=AGILEX5, SOC=AGILEX3 or SOC=AGILEX27 to select explicitly.$(RESET))
+endif
+
+
+#Specify PLATFORM
+PLATFORM ?= SIMICS
+# Warn when PLATFORM was not given on the command line or in the environment.
+ifeq ($(origin PLATFORM),file)
+$(warning $(YELLOW)$(BOLD)PLATFORM not specified, defaulting to SIMICS. Pass PLATFORM=SIMICS or PLATFORM=BOARD to select explicitly.$(RESET))
+endif
+
+
+# SDMMC card compiled into the driver. Defaults to SD.
+SDMMC_DEV ?= SD
+ifeq ($(origin SDMMC_DEV),file)
+$(warning $(YELLOW)SDMMC_DEV not specified, defaulting to SD. Pass SDMMC_DEV=SD or SDMMC_DEV=EMMC to select explicitly.$(RESET))
+endif
+ifneq ($(SDMMC_DEV),SD)
+ifneq ($(SDMMC_DEV),EMMC)
+$(error $(RED)SDMMC_DEV must be SD or EMMC. Got '$(SDMMC_DEV)'$(RESET))
+endif
 endif
 
 #SMP config
@@ -75,8 +89,42 @@ HSMP ?= OFF
 #Stack core count
 CORE_COUNT ?= 4
 
+#xSPI flash data lanes for AGILEX27: 1, 2, 4 or 8
+XSPI_LANES ?= 1
+
+#xSPI 8-lane protocol for AGILEX27: 118 (1S-1S-8S)
+#888 (8S-8S-8S OPI) is not supported
+XSPI_OCTAL ?= 118
+
+#xSPI Auto Command submode for qspi_dma_sample: PIO or CDMA
+XSPI_ACMD ?= PIO
+
+# Hypervisor-guest build (default OFF = normal bare-metal).
+# HYPERVISOR_GUEST=ON forces HV_GUEST_EL1 + HV_GUEST_BIN + HV_GUEST_NO_CLKMGR.
+# Optionally override IPA window: HYPERVISOR_LOAD_ADDR / HYPERVISOR_MEM_SIZE (or HV_GUEST_*).
+HYPERVISOR_GUEST ?= OFF
+HV_GUEST_EL1 ?= OFF
+HV_GUEST_BIN ?= OFF
+HV_GUEST_NO_CLKMGR ?= OFF
+
 #Common cmake configure arguments
-CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP)
+CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCORE=$(CORE) -DSOC=$(SOC) -DCORE_COUNT=$(CORE_COUNT) -DSMP=$(SMP) -DHSMP=$(HSMP) -DPLATFORM=$(PLATFORM) -DSDMMC_DEV=$(SDMMC_DEV) -DXSPI_DATA_LANES=$(XSPI_LANES) -DXSPI_OCTAL_MODE=$(XSPI_OCTAL)
+CMAKE_ARGS += -DHYPERVISOR_GUEST=$(HYPERVISOR_GUEST)
+CMAKE_ARGS += -DHV_GUEST_EL1=$(HV_GUEST_EL1)
+CMAKE_ARGS += -DHV_GUEST_BIN=$(HV_GUEST_BIN)
+CMAKE_ARGS += -DHV_GUEST_NO_CLKMGR=$(HV_GUEST_NO_CLKMGR)
+ifneq ($(HYPERVISOR_LOAD_ADDR),)
+CMAKE_ARGS += -DHYPERVISOR_LOAD_ADDR=$(HYPERVISOR_LOAD_ADDR)
+endif
+ifneq ($(HYPERVISOR_MEM_SIZE),)
+CMAKE_ARGS += -DHYPERVISOR_MEM_SIZE=$(HYPERVISOR_MEM_SIZE)
+endif
+ifneq ($(HV_GUEST_LOAD_ADDR),)
+CMAKE_ARGS += -DHV_GUEST_LOAD_ADDR=$(HV_GUEST_LOAD_ADDR)
+endif
+ifneq ($(HV_GUEST_MEM_SIZE),)
+CMAKE_ARGS += -DHV_GUEST_MEM_SIZE=$(HV_GUEST_MEM_SIZE)
+endif
 
 # (Optional) BOARD is used to select the board type.
 ifneq ($(BOARD),)
@@ -280,6 +328,14 @@ qspi_sample:
 	@echo "$@ build completed Successfully.\nOutput Directory : build/$@"
 .PHONY : qspi_sample
 
+qspi_dma_sample:
+	@if [ "$(SOC)" != "AGILEX27" ]; then echo "Error: $@ is only supported on AGILEX27 (SOC=$(SOC))"; exit 1; fi
+	rm -rf build/$@
+	@$(CMAKE_COMMAND) -S $(SAMPLES_PATH)/qspi/qspi_dma -B build/$@ $(CMAKE_ARGS) -DXSPI_ACMD_MODE=$(XSPI_ACMD)
+	@make -C build/$@ -j${nproc}
+	@echo "$@ build completed Successfully.\nOutput Directory : build/$@"
+.PHONY : qspi_dma_sample
+
 
 reboot_manager_sample:
 	rm -rf build/$@
@@ -410,6 +466,7 @@ help:
 	@echo "... i3c_temp_sample"
 	@echo "... iossm_sample"
 	@echo "... qspi_sample"
+	@echo "... qspi_dma_sample"
 	@echo "... reboot_manager_sample"
 	@echo "... sdm_mailbox_sample"
 	@echo "... sdmmc_sample"
@@ -420,32 +477,25 @@ help:
 	@echo "... fcs_sample"
 	@echo "... usb3_sample"
 	@echo "... wdt_sample"
-	@echo "... sdk_doc (build doxygen docs)"
-	@echo "... naturaldocs (build Natural Docs HTML)"
+	@echo "... docs (build Natural Docs HTML)"
+	@echo "... docs-clean (remove generated Natural Docs output)"
 	@echo "... usb_otg_sample"
 	@echo "Note : Dont run make with multiple job at once."
 .PHONY : help
 
 clean:
 	rm -rf build
-	rm -rf $(DOXYGEN_PATH)
-	rm -rf $(NATURALDOCS_OUT) $(NATURALDOCS_PROJECT)
 	rm -rf RTOSApp.elf
 
-sdk_doc:
-	doxygen Doxyfile
-	@echo "Doxygen build completed. Docs generated at : $(DOXYGEN_PATH)"
+.PHONY: docs
+docs:
+	$(ARC) tools/nd_build.sh
 
-.PHONY: naturaldocs
-naturaldocs:
-	@test -f $(NATURALDOCS_BIN) || { echo "Natural Docs not found at $(NATURALDOCS_BIN)"; exit 1; }
-	mkdir -p $(NATURALDOCS_PROJECT) $(NATURALDOCS_OUT)
-	perl $(NATURALDOCS_BIN) \
-	    $(foreach d,$(NATURALDOCS_SRC),-i $(d)) \
-	    $(foreach x,$(NATURALDOCS_EXCLUDE),-xi $(x)) \
-	    -o HTML $(NATURALDOCS_OUT) \
-	    -p $(NATURALDOCS_PROJECT)
-	@echo "Natural Docs build completed. Docs generated at: $(NATURALDOCS_OUT)"
+# Removes generated output only. Topics.txt and Languages.txt carry project
+# configuration and are tracked, so they are deliberately left in place.
+# Menu.txt is kept: it holds the project title and the hand-ordered sidebar.
+docs-clean:
+	rm -rf $(ND_DIR)/html/ $(ND_DIR)/project/Data
 
 
 -include not_shipped/Makefile.mk

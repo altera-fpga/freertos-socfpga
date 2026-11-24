@@ -6,6 +6,12 @@
  * HAL driver implementation for iossm
  */
 
+/*
+    File: IOSSM Driver Implementation
+
+    HAL driver implementation for iossm.
+*/
+
 #include <stdio.h>
 #include <errno.h>
 #include <stdbool.h>

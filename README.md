@@ -134,7 +134,7 @@ rm arm-gnu-toolchain-14.3.rel1-x86_64-aarch64-none-elf.tar.xz
 export PATH=$AARCH64_TOOLCHAINPATH/arm-gnu-toolchain-14.3.rel1-x86_64-aarch64-none-elf/bin/:$PATH
 ```
 ## Getting Quartus
-Follow the steps in the official [website](https://www.intel.com/content/www/us/en/software-kit/865547/intel-quartus-prime-pro-edition-design-software-version-25-3-for-windows.html).<br>
+Follow the steps in the official [website](https://www.altera.com/downloads/fpga-development-tools/quartus-prime-pro-edition-design-software-version-26-1-1-windows).<br>
 Download and install Quartus
 
 ## Building the image
@@ -165,7 +165,7 @@ export PATH=$AARCH64_TOOLCHAINPATH/arm-gnu-toolchain-14.3.rel1-x86_64-aarch64-no
 The following parameters can be specified during the CMake configuration stage:
 
 - **AGILEX5 vs. AGILEX3 vs. AGILEX27**<br>
-  Select the SOC to build the app for. Supported values are AGILEX 5, AGILEX 3, and AGILEX 72 (KM)
+  Select the SOC to build the app for. Supported values are AGILEX 5, AGILEX 3, and AGILEX 27 (KM)
   ```bash
   -DSOC=[AGILEX5|AGILEX3|AGILEX27]
   ```
@@ -219,6 +219,28 @@ The following parameters can be specified during the CMake configuration stage:
   ```bash
   -DCORE_COUNT=<n>
   ```
+
+- **Normal vs. hypervisor-guest build**<br>
+  By default the SDK builds a **normal bare-metal** image (boots via ATF/U-Boot at EL3→EL1, load address `0x82000000`, owns clock/reset managers, can produce SD/QSPI images).
+
+  To build as an **AArch64 hypervisor guest** (e.g. HYPERVISOR), use the umbrella option:
+  ```bash
+  -DHYPERVISOR_GUEST=ON -DHYPERVISOR_LOAD_ADDR=0x90000000 -DHYPERVISOR_MEM_SIZE=0x04000000
+  ```
+  Or via the Makefile:
+  ```bash
+  make HYPERVISOR_GUEST=ON HYPERVISOR_LOAD_ADDR=0x90000000 HYPERVISOR_MEM_SIZE=0x04000000 <app>
+  ```
+
+  `HYPERVISOR_GUEST=ON` forces three orthogonal guards (also settable individually for non-HYPERVISOR hypervisors):
+
+  | CMake option | Effect when ON |
+  |--------------|----------------|
+  | `HV_GUEST_EL1` | Skip EL2-only MSRs in startup (`ICC_SRE_EL2`, `SP_EL1`/`SP_EL0` pre-seed) |
+  | `HV_GUEST_BIN` | Parametric linker IPA via `--defsym`; skip SOF/PFG and SD/QSPI image targets |
+  | `HV_GUEST_NO_CLKMGR` | Skip UART clock/reset MMIO; assume boot firmware already configured UART |
+
+  With all four flags **OFF** (the default), the image matches the normal standalone build.
 
 - **ATF Log Level**<br>
   The default ATF log level is set to `LOG_LEVEL_NOTICE`. To use a different ATF debug log level, specify it using:

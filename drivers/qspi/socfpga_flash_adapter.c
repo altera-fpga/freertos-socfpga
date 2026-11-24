@@ -6,10 +6,101 @@
  * Adapter layer implementation for QSPI
  */
 
+/*
+    File: QSPI Flash Adapter Driver Implementation
+
+    Adapter layer implementation for QSPI.
+*/
+
 #include "socfpga_flash.h"
 #include "socfpga_qspi.h"
 #include "socfpga_flash_adapter.h"
+#ifdef AGILEX27
+int parse_m25_q_parameters(void *phandle, struct sfdp_object *sfdp)
+{
+        uint32_t density = 0U;
+        uint32_t page_parameters = 0U;
+        uint32_t table_index;
+        uint64_t density_bits;
+    qspi_descriptor_t *qspi_handle = (qspi_descriptor_t *)phandle;
+        if ((qspi_handle == NULL) || (sfdp == NULL) ||
+                        (sfdp->std_header.num_parameter_tables > MAX_PARAM_HEADERS))
+    {
+                return -EINVAL;
+        }
+        for (table_index = 0U; table_index < sfdp->std_header.num_parameter_tables;
+                        table_index++)
+        {
+                if ((sfdp->param_header[table_index].param_id == 0U) &&
+                                (sfdp->param_header[table_index].major_rev == 1U))
+                {
+                        break;
+                }
+        }
+        if ((table_index == sfdp->std_header.num_parameter_tables) ||
+                        (sfdp->param_header[table_index].parameter_length < 2U))
+        {
+                return -EIO;
+        }
+        uint32_t table_address = sfdp->param_header[table_index].parameter_table_offset;
+        if (qspi_read_sfdp(table_address + 4U, sizeof(density), &density) != QSPI_OK)
+        {
+                return -EIO;
+        }
+        if ((density & (1U << 31U)) != 0U)
+        {
+                uint32_t exponent = density & 0x7FFFFFFFU;
+                if ((exponent < 3U) || (exponent >= 64U))
+                {
+                        return -EIO;
+                }
+                density_bits = UINT64_C(1) << exponent;
+        }
+        else
+        {
+                density_bits = (uint64_t)density + 1U;
+        }
+        qspi_handle->flash_size = density_bits / 8U;
+        sfdp->param_table[table_index].flash_size = qspi_handle->flash_size;
+        qspi_handle->page_size = QSPI_PAGE_SIZE;
+        if (sfdp->param_header[table_index].parameter_length >= 11U)
+        {
+                if (qspi_read_sfdp(table_address + 40U, sizeof(page_parameters),
+                                &page_parameters) != QSPI_OK)
+                {
+                        return -EIO;
+                }
+                uint32_t page_exponent = (page_parameters >> 4U) & 0xFU;
+                if (page_exponent != 0U)
+                {
+                        qspi_handle->page_size = 1U << page_exponent;
+                }
+        }
+        if ((qspi_handle->flash_size == 0U) ||
+                        (qspi_handle->page_size != QSPI_PAGE_SIZE))
+        {
+                return -EIO;
+    }
+    /*These parameters are to be used with the
+     * Micron M25Q flash chip
+     */
+    qspi_handle->inst_width = M25Q_INST_WIDTH;
+    qspi_handle->data_width = M25Q_DATA_WIDTH;
+    qspi_handle->addr_width = M25Q_ADDR_WIDTH;
+    qspi_handle->baud_div = M25Q_BAUDDIV;
+    qspi_handle->sector_size = M25Q_SECTOR_SIZE;
+    qspi_handle->clock_freq = M25Q_CLOCK_FREQ;
+    qspi_handle->nss_delay = M25Q_NSS_DEALY;
+    qspi_handle->init_delay = M25Q_INIT_DELAY;
+    qspi_handle->btwn_delay = M25Q_BTWN_DELAY;
+    qspi_handle->after_delay = M25Q_AFTER_DELAY;
+    qspi_handle->num_addr_bytes = M25Q_NUM_ADDR_BYTES;
+    qspi_handle->dummy_cycles = M25Q_DUMMY_CYCLES;
+    qspi_handle->qspi_mode = M25Q_QSPI_MODE;
 
+        return 0;
+}
+#else
 int parse_m25_q_parameters(void *phandle, struct sfdp_object *sfdp)
 {
     int ret = 0;
@@ -82,4 +173,5 @@ int parse_m25_q_parameters(void *phandle, struct sfdp_object *sfdp)
 
     return ret;
 }
+#endif
 

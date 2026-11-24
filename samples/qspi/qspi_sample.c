@@ -6,10 +6,11 @@
  * Sample application for QSPI
  */
 
-/**
- * @file qspi_sample.c
- * @brief Sample Application for QSPI
- */
+/*
+    File: QSPI Sample
+
+    Sample Application for QSPI
+*/
 
 #include "FreeRTOS.h"
 #include "FreeRTOSConfig.h"
@@ -20,34 +21,39 @@
 #include "socfpga_cache.h"
 #include "osal_log.h"
 
-/**
- * @defgroup qspi_sample QSPI Flash
- * @ingroup samples
- *
- * Sample Application for QSPI Flash
- *
- * @details
- * @section qspi_desc Description
- * This is a sample application to demonstrate the usage of QSPI flash driver.
- * It writes data to flash using QSPI, reads it back and then verifies it.
+/*
+    Group: QSPI Flash
 
- * This sample app was  tested with Micron MT25QU02GCBB Serial NOR Flash Memory.
- *
- * @section qspi_pre Prerequisites
- * - A QSPI flash device shall be present in the QSPI bus
- *
- * @section qspi_param Configurable Parameters
- * - The memory address to write and read back can be configured in @c START_ADDRESS macro.
- * - The number of bytes to transfer can be configured in @c TEST_DATA_SIZE macro.
- *
- * @section qspi_how_to How to Run
- * 1. Follow the common README instructions to build and flash the application.
- * 2. Run the application on the board.
- * 3. Observe the UART terminal for status messages.
- *
- * @section qspi_result Expected Results
- * - The read and written data are compared, and a success message is printed on match.
- */
+    Sample Application for QSPI Flash
+
+    Description:
+
+    This is a sample application to demonstrate the usage of QSPI flash
+    driver. It writes data to flash using QSPI, reads it back and then
+    verifies it.
+
+    This sample app was tested with Micron MT25QU02GCBB Serial NOR Flash
+    Memory.
+
+    Prerequisites:
+
+    - A QSPI flash device shall be present in the QSPI bus
+
+    Configurable Parameters:
+
+    - The memory address to write and read back can be configured in START_ADDRESS macro.
+    - The number of bytes to transfer can be configured in TEST_DATA_SIZE macro.
+
+    How to Run:
+
+    1. Follow the common README instructions to build and flash the application.
+    2. Run the application on the board.
+    3. Observe the UART terminal for status messages.
+
+    Expected Results:
+
+    - The read and written data are compared, and a success message is printed on match.
+*/
 
 /* The size of the data to be written and verified*/
 #define TEST_DATA_SIZE    ((4 * 1024 * 1024))
@@ -63,8 +69,10 @@ uint8_t w_buf[TEST_DATA_SIZE];
 uint8_t r_buf[TEST_DATA_SIZE];
 
 /*
- * @brief Initialize test data
- */
+    Function: init_test_data
+
+    Initialize test data
+*/
 void init_test_data() {
     for (int i = 0; i < TEST_DATA_SIZE; i++)
     {
@@ -72,9 +80,18 @@ void init_test_data() {
     }
 }
 
+/*
+    Function: qspi_task
+*/
 int qspi_task(void) {
     PRINT("QSPI flash driver example.");
     PRINT("Estimated Time for Completion: 50 Seconds.");
+#ifdef AGILEX27
+    PRINT("xSPI data lanes: %d", XSPI_DATA_LANES);
+#if XSPI_DATA_LANES == XSPI_DATA_LANES_8
+    PRINT("xSPI octal mode: %d", XSPI_OCTAL_MODE);
+#endif
+#endif
     int status;
     flash_handle_t flash_handle;
 
@@ -84,6 +101,13 @@ int qspi_task(void) {
 
     /*Initialise the flash driver*/
     flash_handle = flash_open(QSPI_DEV0);
+#ifdef AGILEX27
+    if (flash_handle == NULL)
+    {
+        ERROR("Flash initialization failed; stopping QSPI sample.");
+        return -1;
+    }
+#endif
 
     PRINT("Erase in progess...");
     status = flash_erase_sectors(flash_handle, START_ADDRESS, TEST_DATA_SIZE);
@@ -122,7 +146,9 @@ int qspi_task(void) {
         return -1;
     }
     PRINT("Done.");
+#ifndef AGILEX27
     cache_force_invalidate((void *)r_buf, sizeof(r_buf));
+#endif
 
     PRINT("Validating read values...");
     if (memcmp(r_buf, w_buf, TEST_DATA_SIZE) == 0)
@@ -131,11 +157,33 @@ int qspi_task(void) {
     }
     else
     {
+#ifdef AGILEX27
+        for (uint32_t offset = 0U; offset < TEST_DATA_SIZE; offset++)
+        {
+            if (r_buf[offset] != w_buf[offset])
+            {
+                ERROR("Data mismatch at flash offset 0x%x: expected 0x%02x, read 0x%02x",
+                        (unsigned int)(START_ADDRESS + offset),
+                        (unsigned int)w_buf[offset], (unsigned int)r_buf[offset]);
+                break;
+            }
+        }
+        status = -1;
+#else
         ERROR("Data Mismatch.");
+#endif
     }
     flash_close(flash_handle);
 
+#ifdef AGILEX27
+    if (status == FLASH_OK)
+    {
+        PRINT("QSPI Flash driver example completed");
+    }
+    return status;
+#else
     PRINT("QSPI Flash driver example completed");
 
     return 0;
+#endif
 }

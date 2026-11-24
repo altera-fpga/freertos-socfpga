@@ -7,6 +7,12 @@
  * Commands sub-module.
  */
 
+/*
+    File: xHCI Commands Driver Implementation
+
+    Low level driver implementation for SoC FPGA USB3.1 XHCI controller.
+*/
+
 #include "xhci_commands.h"
 #include "xhci_doorbell.h"
 #include "socfpga_cache.h"
@@ -55,7 +61,7 @@ void set_device_address(struct xhci_data *xhci_ptr)
 
     enq_ptr->buffer = (uint64_t)xhci_ptr->ip_ctx;
 
-    cmd_ctrl_flags = (1 << SLOT_ID_FIELD);
+    cmd_ctrl_flags = ((uint32_t)xhci_ptr->dev_data.slot_id << SLOT_ID_FIELD);
     cmd_ctrl_flags |= (ADDRESS_DEVICE_CMD << TRB_FIELD);
     cmd_ctrl_flags |= xhci_ptr->xcr_ring->xcr_ccs_flag;
     enq_ptr->control = cmd_ctrl_flags;
@@ -143,7 +149,7 @@ void configure_endpoint(struct xhci_data *xhci_ptr)
     enq_ptr->status = 0U;
 
     cmd_ctrl_flags = 0;
-    cmd_ctrl_flags |= ((uint32_t) 1 << SLOT_ID_FIELD);
+    cmd_ctrl_flags |= ((uint32_t)xhci_ptr->dev_data.slot_id << SLOT_ID_FIELD);
     cmd_ctrl_flags |= ((uint32_t) CONFIGURE_ENDPOINT_CMD << TRB_FIELD);
     cmd_ctrl_flags |= xhci_ptr->xcr_ring->xcr_ccs_flag;
 
@@ -155,6 +161,15 @@ void configure_endpoint(struct xhci_data *xhci_ptr)
     ring_xhci_host_db();
 }
 
+/*
+    Function: stop_endpoint_command
+
+    First stop the endpoint using stop endpoint command xhci_trb_t Then update
+    the TR pointer.
+
+    It calls <get_cmdring_enq_ptr>, <cache_force_write_back> and
+    <ring_xhci_host_db>.
+*/
 static void stop_endpoint_command(xcr_command_ring_t *xcr_ring)
 {
     uint32_t cmd_ctrl_flags;

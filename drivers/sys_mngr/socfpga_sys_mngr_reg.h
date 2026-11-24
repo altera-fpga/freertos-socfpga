@@ -6,6 +6,13 @@
  * This contains the register definitions for SoC FPGA system manager
  */
 
+/*
+    File: System Manager Registers
+
+    This contains the register definitions for SoC FPGA system manager.
+
+    The definitions fall into the SYS_MNGR_* families.
+*/
 
 #ifndef __SOCFPGA_SYS_MNGR_REG_H__
 #define __SOCFPGA_SYS_MNGR_REG_H__
@@ -13,10 +20,22 @@
 
 #ifdef AGILEX27
 #define SYS_MNGR_BASE_ADDR    0x0A968000
+
+/* High-Speed (HSP) System Manager — Agilex27/KM */
+#define SYS_MNGR_HS_BASE_ADDR    0x0D2B0000U
+
+/*
+ * KM HSP USB TBU stream registers (Simics hsp-sysmgr / SIMICSY-1380):
+ *   usb_tbu_stream_ctrl[0/1] @ 0x528 / 0x52C  (USB0 / USB31)
+ *   usb_tbu_stream_id[0/1]   @ 0x534 / 0x538  (USB0 / USB31)
+ */
+#define SYS_MNGR_HS_USB0_TBU_STREAM_CTRL     0x0528U
+#define SYS_MNGR_HS_USB31_TBU_STREAM_CTRL    0x052CU
+#define SYS_MNGR_HS_USB0_TBU_STREAM_ID       0x0534U
+#define SYS_MNGR_HS_USB31_TBU_STREAM_ID      0x0538U
 #else
 #define SYS_MNGR_BASE_ADDR    0x10D12000
 #endif
-
 
 /* Silicon ID1 Register */
 #define SYS_MNGR_SILICONID1 \
@@ -234,12 +253,20 @@
 /* tsn_tbu_stash_ctrl_reg_3_tsn2 */
 #define SYS_MNGR_TSN_TBU_STASH_CTRL_REG_3_TSN2 \
                                                                              0x0178
+#ifdef AGILEX27
+/* dma_tbu_stream_ctrl_reg_5_dma0 */
+#define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0 \
+                                                                             0x0D04
+/* dma_tbu_stream_ctrl_reg_5_dma1 */
+#define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1 \
+                                                                             0x0D10
+#else
 /* dma_tbu_stream_ctrl_reg_0_dma0 */
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA0 \
                                                                              0x017C
-/* dma_tbu_stream_ctrl_reg_0_dma1 */
 #define SYS_MNGR_DMA_TBU_STREAM_CTRL_REG_0_DMA1 \
                                                                              0x0180
+#endif
 /* sdm_tbu_stream_ctrl_reg_1_sdm */
 #define SYS_MNGR_SDM_TBU_STREAM_CTRL_REG_1_SDM \
                                                                              0x0184
@@ -267,12 +294,20 @@
 /* tsn_tbu_stream_ctrl_reg_3_tsn2 */
 #define SYS_MNGR_TSN_TBU_STREAM_CTRL_REG_3_TSN2 \
                                                                              0x01A4
+#ifdef AGILEX27
+/* dma_tbu_stream_id_Ax_reg_5_dma0 */
+#define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0 \
+                                                                             0x0D08
+/* dma_tbu_stream_id_Ax_reg_5_dma1 */
+#define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1 \
+                                                                             0x0D14
+#else
 /* dma_tbu_stream_id_Ax_reg_0_dma0 */
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA0 \
                                                                              0x01A8
-/* dma_tbu_stream_id_Ax_reg_0_dma1 */
 #define SYS_MNGR_DMA_TBU_STREAM_ID_AX_REG_0_DMA1 \
                                                                              0x01AC
+#endif
 /* sdm_tbu_stream_id_Ax_reg_1_sdm */
 #define SYS_MNGR_SDM_TBU_STREAM_ID_AX_REG_1_SDM \
                                                                              0x01B0

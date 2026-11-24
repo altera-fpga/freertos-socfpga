@@ -6,6 +6,12 @@
  * HAL driver implementation for timer
  */
 
+/*
+    File: Timer Driver Implementation
+
+    HAL driver implementation for timer.
+*/
+
  #include <errno.h>
 #include "socfpga_timer.h"
 #include "socfpga_timer_reg.h"
@@ -41,6 +47,9 @@ static struct timer_context timer_descriptor[TIMER_NUM_INSTANCE];
 
 void timer_irq_handler(void *data);
 
+/*
+    Function: timer_get_rst_instance
+*/
 static reset_periphrl_t timer_get_rst_instance (timer_instance_t instance)
 {
     reset_periphrl_t rst_instance = RST_PERIPHERAL_END;
@@ -65,7 +74,12 @@ static reset_periphrl_t timer_get_rst_instance (timer_instance_t instance)
     return rst_instance;
 }
 
-/* Convert microsecond delay to tick value */
+/*
+    Function: timer_us_to_ticks
+
+    Convert microsecond delay to tick value
+*/
+
 static inline uint32_t timer_us_to_ticks(uint32_t clk_hz, uint32_t time_us)
 {
     uint64_t ticks = (((uint64_t)clk_hz) * ((uint64_t)time_us));
@@ -80,7 +94,9 @@ static inline uint32_t timer_us_to_ticks(uint32_t clk_hz, uint32_t time_us)
 
 timer_handle_t timer_open(timer_instance_t instance)
 {
+#ifndef AGILEX27
     uint32_t clk_hz;
+#endif
     uint32_t val;
     uint8_t res;
     int32_t status;
@@ -108,22 +124,22 @@ timer_handle_t timer_open(timer_instance_t instance)
         case TIMER_SYS0:
             handle->base_address = OSC1_TIMER0_BASE_ADDR;
             handle->interrupt_id = TIMER_OSC10IRQ;
-            clock_block_id = CLOCK_SP_TIMER;
+            clock_block_id = CLOCK_OSC1TIMER;
             break;
         case TIMER_SYS1:
             handle->base_address = OSC1_TIMER1_BASE_ADDR;
             handle->interrupt_id = TIMER_OSC11IRQ;
-            clock_block_id = CLOCK_SP_TIMER;
+            clock_block_id = CLOCK_OSC1TIMER;
             break;
         case TIMER_SP0:
             handle->base_address = SPTIMER0_BASE_ADDR;
             handle->interrupt_id = TIMER_L4SP0IRQ;
-            clock_block_id = CLOCK_OSC1TIMER;
+            clock_block_id = CLOCK_SP_TIMER;
             break;
         case TIMER_SP1:
-            handle->base_address = SPTIMER0_BASE_ADDR;
+            handle->base_address = SPTIMER1_BASE_ADDR;
             handle->interrupt_id = TIMER_L4SP1IRQ;
-            clock_block_id = CLOCK_OSC1TIMER;
+            clock_block_id = CLOCK_SP_TIMER;
             break;
         default:
             ERROR("Invalid Timer instance");
@@ -159,12 +175,17 @@ timer_handle_t timer_open(timer_instance_t instance)
         }
     }
     /* Get the source clock value in Hz */
+#ifdef AGILEX27
+    (void)clock_block_id;
+    handle->clk_hz = TIMER_CLOCK_HZ;
+#else
     if (clk_mngr_get_clk(clock_block_id, &clk_hz) == 1U)
     {
         ERROR("error while getting clock");
         return NULL;
     }
     handle->clk_hz = clk_hz;
+#endif
 
     /* Setup and enable interrupts in GIC */
     int_ret = interrupt_register_isr(handle->interrupt_id, timer_irq_handler,
@@ -374,6 +395,11 @@ int32_t timer_set_callback(timer_handle_t const htimer,
     return 0;
 }
 
+/*
+    Function: timer_irq_handler
+
+    Calls RD_REG32 and callback_func.
+*/
 void timer_irq_handler(void *data)
 {
     uint32_t val;

@@ -5,6 +5,13 @@
  *
  * HAL driver implementation for UART
  */
+
+/*
+    File: UART Driver Implementation
+
+    Implements the UART driver: 14 functions, 4 of them local to this file.
+*/
+
 #include <string.h>
 #include <errno.h>
 #include <stdbool.h>
@@ -76,6 +83,17 @@ static dma_xfer_cfg_t uart_rx_dma_xfer[UART_MAX_INSTANCE];
 static uint32_t uart_dma_tx_staging[UART_MAX_INSTANCE][UART_DMA_TX_MAX_SIZE]
         __attribute__((aligned(64)));
 
+#ifdef AGILEX27
+/*
+ * Agilex27 only accepts 32-bit reads from UART_RBR, so RX is also staged:
+ * each received byte lands in the LSB of a uint32_t and is packed into the
+ * caller's buffer on completion.
+ */
+#define UART_DMA_RX_MAX_SIZE    2048U
+static uint32_t uart_dma_rx_staging[UART_MAX_INSTANCE][UART_DMA_RX_MAX_SIZE]
+        __attribute__((aligned(64)));
+#endif
+
 static void uart_dma_callback(void *p_usr_cntxt);
 static void uart_dma_close_channels(uart_handle_t huart);
 static int32_t uart_dma_init(uart_handle_t huart, uart_dma_config_t *cfg);
@@ -85,9 +103,12 @@ static int32_t uart_dma_read(uart_handle_t huart, uint8_t *buf, uint32_t nbytes)
 
 void uart_isr(void *param);
 
-/**
- * @brief Check if the UART handle is valid
- */
+/*
+    Function: uart_is_handle_valid
+
+    Check if the UART handle is valid
+*/
+
 static bool uart_is_handle_valid(uart_handle_t handle)
 {
     if ((handle == &uart_descriptors[0]) || (handle == &uart_descriptors[1]))
@@ -285,10 +306,13 @@ int32_t uart_set_callback(uart_handle_t const huart, uart_callback_t callback,
     return 0;
 }
 
-/**
- * @brief Start writing data to transmit FIFO and enable tx interrupt
- * Update the number of bytes
- */
+/*
+    Function: uart_write
+
+    Start writing data to transmit FIFO and enable tx interrupt Update the
+    number of bytes
+*/
+
 static void uart_write(uart_handle_t huart, uint8_t *const buffer,
         uint32_t nbytes)
 {
@@ -303,10 +327,12 @@ static void uart_write(uart_handle_t huart, uint8_t *const buffer,
     uart_enable_interrupt(huart->base_address, INTERRUPT_TX);
 }
 
-/**
- * @brief Start reading data from receive FIFO
- * Enable rx interrupt if required
- */
+/*
+    Function: uart_read
+
+    Start reading data from receive FIFO Enable rx interrupt if required
+*/
+
 static int32_t uart_read(uart_handle_t huart, uint8_t *const buffer,
         uint32_t nbytes)
 {
@@ -665,10 +691,11 @@ int32_t uart_close(uart_handle_t const huart)
 
     return 0;
 }
+/*
+    Function: uart_isr
 
-/**
- * @brief Interrupt handler for UART
- */
+    Interrupt handler for UART
+*/
 void uart_isr(void *param)
 {
     uart_handle_t huart;
@@ -687,6 +714,26 @@ void uart_isr(void *param)
     switch (id)
     {
         case UART_RXBUF_RDY_INT:
+            if (huart->rx_bytes_left == 0U)
+            {
+                /*
+                 * No read pending: discard the RX FIFO, otherwise the
+                 * RX data / character timeout condition re-triggers forever.
+                 */
+                uint8_t discard[16];
+
+                while (uart_read_fifo(huart->base_address, discard,
+                        (uint32_t)sizeof(discard)) != 0U)
+                {
+                }
+                uart_disable_interrupt(huart->base_address, INTERRUPT_RX);
+                break;
+            }
+            if (huart->dma_enabled == true)
+            {
+                /* The DMA RX channel drains the FIFO */
+                break;
+            }
             if (huart->rx_bytes_left > 0U)
             {
                 rx_byte_count = uart_read_fifo(huart->base_address,
@@ -799,6 +846,16 @@ static void uart_dma_callback(void *p_usr_cntxt)
     }
     else
     {
+#ifdef AGILEX27
+        uint32_t *staging = uart_dma_rx_staging[huart->instance];
+        size_t i;
+
+        cache_force_invalidate(staging, huart->rx_size * sizeof(uint32_t));
+        for (i = 0U; i < huart->rx_size; i++)
+        {
+            huart->rx_buf[i] = (uint8_t)staging[i];
+        }
+#endif
         huart->rx_bytes_left = 0U;
 
         if (huart->rx_is_async == true)
@@ -958,20 +1015,40 @@ static int32_t uart_dma_read(uart_handle_t huart, uint8_t *buf,
         uint32_t nbytes)
 {
     dma_xfer_cfg_t *xfer = &uart_rx_dma_xfer[huart->instance];
+#ifdef AGILEX27
+    uint32_t *staging = uart_dma_rx_staging[huart->instance];
 
+    (void)buf;
+    if (nbytes > UART_DMA_RX_MAX_SIZE)
+    {
+    return -EINVAL;
+    }
+
+    cache_force_invalidate(staging, nbytes * sizeof(uint32_t));
+
+    xfer->src           = (uint64_t)(uintptr_t)(huart->base_address + UART_RBR);
+    xfer->dst           = (uint64_t)(uintptr_t)staging;
+    xfer->blk_size      = nbytes * (uint32_t)sizeof(uint32_t);
+#else
     cache_force_invalidate(buf, nbytes);
 
     xfer->src           = (uint64_t)(uintptr_t)(huart->base_address + UART_RBR);
     xfer->dst           = (uint64_t)(uintptr_t)buf;
     xfer->blk_size      = nbytes;
+#endif
     xfer->src_burst_len = DMA_BURST_LEN_1;
     xfer->dst_burst_len = DMA_BURST_LEN_1;
     xfer->next_xfer_cfg = NULL;
 
     huart->rx_bytes_left = nbytes;
 
+#ifdef AGILEX27
+    if (dma_setup_transfer(huart->h_dma_rx, xfer, 1U,
+            DMA_XFER_WIDTH4, DMA_XFER_WIDTH4) != 0)
+#else
     if (dma_setup_transfer(huart->h_dma_rx, xfer, 1U,
             DMA_XFER_WIDTH1, DMA_XFER_WIDTH1) != 0)
+#endif
     {
         return -EIO;
     }

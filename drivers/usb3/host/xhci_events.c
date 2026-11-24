@@ -7,13 +7,26 @@
  * Events sub-module
  */
 
+/*
+    File: xHCI Events Driver Implementation
+
+    Low level driver implementation for SoC FPGA USB3.1 XHCI controller.
+*/
+
 #include <stdio.h>
 #include "xhci_events.h"
 #include "socfpga_defines.h"
 #include "socfpga_cache.h"
 #include "osal_log.h"
 
-static void erdp_register_update();
+static void erdp_register_update(xer_event_ring_t *xer_ring);
+
+/* KM/Agilex27: ERDP is at runtime_base + USB3_ERDP_LO (not a fixed 0x1100xxxx PA). */
+static uint64_t xhci_erdp_reg(void)
+{
+    xhci_oper_reg_params_t op = get_xhci_op_registers();
+    return op.xhci_runtime_base + (uint64_t)USB3_ERDP_LO;
+}
 
 void display_event_trbs(struct xhci_data *xhci)
 {
@@ -48,9 +61,12 @@ uint8_t get_xhc_port_speed(uint8_t rhport)
 }
 
 /*
- * @note : Bit 0 of PORTSC register returns the device connect/disconnect
- * status
- */
+
+    Notes:
+
+        : Bit 0 of PORTSC register returns the device connect/disconnect
+        status
+*/
 bool xhci_port_status(uint8_t rhport)
 {
     uint32_t reg_val;
@@ -94,7 +110,9 @@ bool is_xhci_port_reset_end(uint8_t rhport)
     do
     {
         reg_val = RD_REG32(portsc_reg);
-        if ((reg_val & (1U << 4)) == 0U)
+        /* PR (USB2) and WPR (USB3 warm reset) both clear when reset finishes */
+        if (((reg_val & USB3_PORTSC_20_PR_MASK) == 0U) &&
+                ((reg_val & USB3_PORTSC_30_WPR_MASK) == 0U))
         {
             break;
         }
@@ -109,8 +127,27 @@ bool is_xhci_port_reset_end(uint8_t rhport)
         return false;
     }
 
+    /* Ack PRC / WRC so later PSC events are clean */
+    reg_val = RD_REG32(portsc_reg);
+    reg_val &= ~PORTSC_CLEAR_FLAGS;
+    reg_val |= (USB3_PORTSC_20_PRC_MASK | USB3_PORTSC_30_WRC_MASK);
+    WR_REG32(portsc_reg, reg_val);
+
     INFO("xHCI port reset completede on port : %d", rhport);
     return true;
+}
+
+bool xhci_has_pending_event(struct xhci_data *xhci_ptr)
+{
+    uint64_t erdp_addr;
+    xhci_trb_t *event_trb;
+    uint8_t cbit;
+
+    erdp_addr = RD_REG64(xhci_erdp_reg()) & ~0xFULL;
+    event_trb = (xhci_trb_t *)(uintptr_t)erdp_addr;
+    cache_force_invalidate((void *)event_trb, sizeof(xhci_trb_t));
+    cbit = (uint8_t)(event_trb->control & 0x1U);
+    return (cbit == xhci_ptr->xer_ring.xer_ccs);
 }
 
 xhci_event_trb_t get_xhc_event(struct xhci_data *xhci_ptr)
@@ -122,12 +159,11 @@ xhci_event_trb_t get_xhc_event(struct xhci_data *xhci_ptr)
     /* decrement the event ring trb count */
     xhci_ptr->xer_ring.trb_count -= 1U;
 
-    erdp_addr = RD_REG32(ERDP);
-    erdp_addr &= 0xfffffff0UL;
+    erdp_addr = RD_REG64(xhci_erdp_reg()) & ~0xFULL;
 
-    cache_force_invalidate((void *)erdp_addr, sizeof(xhci_trb_t));
+    cache_force_invalidate((void *)(uintptr_t)erdp_addr, sizeof(xhci_trb_t));
 
-    xhci_trb_t *event_trb = (xhci_trb_t *)(uint64_t)erdp_addr;
+    xhci_trb_t *event_trb = (xhci_trb_t *)(uintptr_t)erdp_addr;
 
     trb_id = (xhci_event_trb_type_t)((event_trb->control & 0xfc00U) >> 10);
 
@@ -158,28 +194,35 @@ xhci_event_trb_t get_xhc_event(struct xhci_data *xhci_ptr)
     return event;
 }
 
+/*
+    Function: erdp_register_update
+
+    Calls RD_REG32 and WR_REG64.
+*/
 static void erdp_register_update(xer_event_ring_t *xer_ring)
 {
     uint32_t trb_count;
     uint64_t erdp_addr;
+    const uint64_t erdp_reg = xhci_erdp_reg();
 
     trb_count = xer_ring->trb_count;
 
     if (trb_count == 0U)
     {
-        erdp_addr = RD_REG32(ERDP);
-        erdp_addr = (uint64_t)xer_ring->xer_enqueue_ptr;
-        /* EHB flag */
-        erdp_addr |= 8UL;
+        erdp_addr = (uint64_t)(uintptr_t)xer_ring->xer_enqueue_ptr;
+        /* Wrap: toggle Consumer Cycle State for the next pass */
+        xer_ring->xer_ccs ^= 1U;
         /* reload the event ring trb count to initial value of EP_TRB_SEG_LENGTH */
         xer_ring->trb_count = XHCI_EVENT_RING_SEG_LENGTH;
     }
     else
     {
-        erdp_addr = RD_REG32(ERDP);
+        erdp_addr = RD_REG64(erdp_reg) & ~0xFULL;
         erdp_addr += 0x10U;
     }
-    WR_REG64(ERDP, erdp_addr);
+    /* Always clear EHB (bit 3) so further pending events re-interrupt */
+    erdp_addr |= 8UL;
+    WR_REG64(erdp_reg, erdp_addr);
 }
 
 xhci_psceg_params_t handle_psceg_event(xpsc_event_t psc_event)
@@ -188,6 +231,12 @@ xhci_psceg_params_t handle_psceg_event(xpsc_event_t psc_event)
     xhci_psceg_params_t port_params = { 0 };
 
     uint8_t rhport = (uint8_t) ((psc_event.buf & 0xff000000UL) >> 24);
+    port_params.rhport = rhport;
+
+    if ((rhport < 1U) || (rhport > 15U))
+    {
+        return port_params;
+    }
 
     xhci_oper_reg_params_t op_reg = get_xhci_op_registers();
     portsc_register = (uint32_t) ((op_reg.xhci_op_base + PORTSC_REG_OFFSET +
@@ -201,7 +250,6 @@ xhci_psceg_params_t handle_psceg_event(xpsc_event_t psc_event)
         {
             /* acknowledge the status bit change */
             temp |= (USB3_PORTSC_20_CSC_MASK);
-            port_params.rhport = rhport;
             port_params.dev_attach_flag = 1;
         }
         else
@@ -209,7 +257,6 @@ xhci_psceg_params_t handle_psceg_event(xpsc_event_t psc_event)
         {
             /* acknowledge the status bit change */
             temp |= (USB3_PORTSC_20_CSC_MASK);
-            port_params.rhport = rhport;
             port_params.dev_attach_flag = -1;
         }
     }

@@ -10,112 +10,107 @@
 #ifndef __SOCFPGA_SDMMC_H__
 #define __SOCFPGA_SDMMC_H__
 
-/**
- * @file socfpga_sdmmc.h
- * @brief File for the HAL APIs of SDMMC called by application layer.
- *
- */
+/*
+    File: SD/MMC Driver
 
-/**
- * @defgroup sdmmc SD/eMMC
- * @ingroup drivers
- * @brief APIs for SoC FPGA SD/eMMC driver.
- * @details
- * The SD/eMMC driver supports both High-Speed and Default-Speed modes
- * over the SD and eMMC protocols.
- *
- * SD cards support up to 25 MBps with a 4-bit data bus.
- * eMMC supports up to 50 MBps with an 8-bit data bus.
- *
- * To see example usage, see @ref sdmmc_rw_sample  "SDMMC Sample Application".
- * @{
- *
- */
+    File for the HAL APIs of SDMMC called by application layer.
 
-/**
- * @defgroup sdmmc_fns Functions
- * @ingroup sdmmc
- * SDMMC HAL APIs
- */
+    APIs for SoC FPGA SD/eMMC driver.
 
-/**
- * @defgroup sdmmc_structs Structures
- * @ingroup sdmmc
- * SDMMC Specific Structures
- */
+    The SD/eMMC driver supports both High-Speed and Default-Speed modes over
+    the SD and eMMC protocols.
 
-/**
- * @defgroup sdmmc_enums Enumerations
- * @ingroup sdmmc
- * SDMMC Specific Enumerations
- */
+    SD cards support up to 25 MBps with a 4-bit data bus. eMMC supports up to
+    50 MBps with an 8-bit data bus.
 
-/**
- * @defgroup sdmmc_macros Macros
- * @ingroup sdmmc
- * SDMMC Specific Macros
- */
+    To see example usage, see SDMMC Sample Application.
+*/
 
-/**
- * @addtogroup sdmmc_macros
- * @{
- */
-/**
- * @brief The SDMMC command types as defined by the protocol.
- */
-#define SDMMC_CMD_GO_IDLE_STATE         (0U)     /*!< SDMMC go idle state command */
-#define SDMMC_CMD_CHECK_OCR             (1U)     /*!< SDMMC check OP COND REG command */
-#define SDMMC_CMD_ALL_SEND_CID          (2U)     /*!< SDMMC send card ID command */
-#define SDMMC_CMD_SND_REL_ADDR          (3U)     /*!< SDMMC send rel card address command */
-#define SDMMC_CMD_SET_REL_ADD           (3U)     /*!< SDMMC set rel card address command */
-#define SDMMC_CMD_SWITCH                (6U)     /*!< SDMMC switch bus width command */
-#define SDMMC_CMD_SELECT_CARD           (7U)     /*!< SDMMC select card command */
-#define SDMMC_CMD_SEND_IF_COND          (8U)     /*!< SDMMC send IF condition command */
-#define SDMMC_CMD_SEND_EXT_CSD          (8U)     /*!< SDMMC send EXT CSD command */
-#define SDMMC_CMD_READ_CID              (9U)     /*!< SDMMC read CID command */
-#define SDMMC_CMD_SEND_CSD              (9U)     /*!< SDMMC send CSD command */
-#define SDMMC_CMD_STOP_TRANSMISSION     (12U)     /*!< SDMMC stop xfer command */
-#define SDMMC_CMD_SET_BLOCK_LEN         (16U)     /*!< SDMMC set block length command */
-#define SDMMC_CMD_READ_SINGLE_BLOCK     (17U)     /*!< SDMMC read single block command */
-#define SDMMC_CMD_READ_MULT_BLOCK       (18U)     /*!< SDMMC read multi block command */
-#define SDMMC_CMD_WRITE_SINGLE_BLOCK    (24U)     /*!< SDMMC write single block command */
-#define SDMMC_CMD_WRITE_MULT_BLOCK      (25U)     /*!< SDMMC write multi block command */
-#define SDMMC_CMD_READ_OCR              (41U)     /*!< SDMMC read OCR command */
-#define SDMMC_CMD_SEND_APP              (55U)     /*!< SDMMC send application specific command */
 
-/**
- * @brief The SDMMC arguments as defined by the protocol.
- */
+/*
+    Group: Macros
+
+    Macros and variables for the SD/MMC driver.
+*/
+
+/*
+    Macro: SDMMC_NO_CMD_ARG
+
+    The SDMMC arguments as defined by the protocol.
+*/
 #define SDMMC_NO_CMD_ARG           (0U)          /*!< No argument*/
 #define SDMMC_SET_ADDR             (1U)          /*!< Argument to set relative address as 1*/
 #define SDMMC_ARG_BUS_WIDTH        (2U)          /*!< Argument to set bus width as 4*/
 #define SDMMC_ARG_MASK_REL_ADD     (16U)          /*!< Argument mask for relative card address*/
 #define SDMMC_ARG_CHECK_PATTERN    (0x000001AAU)          /*!< Check pattern for echo back*/
+#ifdef AGILEX27
+/* HCS (bit30) + VDD 2.7–3.6V window — host uses 3.3V; 0x40010000 was only ~2.8V */
+#define SDMMC_ARG_SDHC_OCR         (0x40FF8000U)
+#else
 #define SDMMC_ARG_SDHC_OCR         (0x40010000U)          /*!< Argument for voltage negotiation*/
+#endif
 #define SDMMC_SET_EXT_BUS_WIDTH    (0x03B70200U)          /*!< Argument to set the bus width as 8*/
 
-/**
- * @brief The SDMMC response type as defined by the protocol.
- */
-#define SDMMC_NO_RESPONSE            (0U)        /*!< Used for no response commands*/
-#define SDMMC_LONG_RESPONSE          (1U)        /*!< Used for long response commands*/
-#define SDMMC_SHORT_RESPONSE         (2U)        /*!< Used for short response commands*/
-#define SDMMC_SHORT_RESPONSE_BUSY    (3U)        /*!< Used for short response with busy flag commands*/
+/*
+    Macro: SDMMC_CMD_GO_IDLE_STATE
+
+    The SDMMC command types as defined by the protocol.
+*/
+#define SDMMC_CMD_GO_IDLE_STATE         (0U)     /* SDMMC go idle state command */
+#define SDMMC_CMD_CHECK_OCR             (1U)     /* SDMMC check OP COND REG command */
+#define SDMMC_CMD_ALL_SEND_CID          (2U)     /* SDMMC send card ID command */
+#define SDMMC_CMD_SND_REL_ADDR          (3U)     /* SDMMC send rel card address command */
+#define SDMMC_CMD_SET_REL_ADD           (3U)     /* SDMMC set rel card address command */
+#define SDMMC_CMD_SWITCH                (6U)     /* SDMMC switch bus width command */
+#define SDMMC_CMD_SELECT_CARD           (7U)     /* SDMMC select card command */
+#define SDMMC_CMD_SEND_IF_COND          (8U)     /* SDMMC send IF condition command */
+#define SDMMC_CMD_SEND_EXT_CSD          (8U)     /* SDMMC send EXT CSD command */
+#define SDMMC_CMD_READ_CID              (9U)     /* SDMMC read CID command */
+#define SDMMC_CMD_SEND_CSD              (9U)     /* SDMMC send CSD command */
+#define SDMMC_CMD_STOP_TRANSMISSION     (12U)     /* SDMMC stop xfer command */
+#define SDMMC_CMD_SET_BLOCK_LEN         (16U)     /* SDMMC set block length command */
+#define SDMMC_CMD_READ_SINGLE_BLOCK     (17U)     /* SDMMC read single block command */
+#define SDMMC_CMD_READ_MULT_BLOCK       (18U)     /* SDMMC read multi block command */
+#define SDMMC_CMD_WRITE_SINGLE_BLOCK    (24U)     /* SDMMC write single block command */
+#define SDMMC_CMD_WRITE_MULT_BLOCK      (25U)     /* SDMMC write multi block command */
+#define SDMMC_CMD_READ_OCR              (41U)     /* SDMMC read OCR command */
+#define SDMMC_CMD_SEND_APP              (55U)     /* SDMMC send application specific command */
+
+/*
+    Macro: SDMMC_NO_RESPONSE
+
+    The SDMMC response type as defined by the protocol.
+*/
+#define SDMMC_NO_RESPONSE            (0U)        /* Used for no response commands */
+#define SDMMC_LONG_RESPONSE          (1U)        /* Used for long response commands */
+#define SDMMC_SHORT_RESPONSE         (2U)        /* Used for short response commands */
+#define SDMMC_SHORT_RESPONSE_BUSY    (3U)        /* Used for short response with busy flag commands */
+
+/*
+    Macro: SDMMC_DATA_XFER_NOT_PST
+
+    generic macros to support the driver.
+*/
+#define SDMMC_DATA_XFER_NOT_PST    (0U)            /* Used for commands with no data xfer */
+#define SDMMC_CMD_ID_CHECK_DI      (0U)          /* Used for responses with no command id */
+#define SDMMC_CMD_CRC_CHECK_DI     (0U)          /* Used for responses with no crc */
+#define SDMMC_DATA_XFER_PST        (1U)            /* Used for commands with data xfer */
+#define SDMMC_IS_CARD_EMMC         (1U)          /* Check if the device is eMMC */
+#define SDMMC_CMD_CRC_CHECK_EN     (1U)          /* Used for responses with crc */
+#define SDMMC_CMD_ID_CHECK_EN      (1U)          /* Used for responses with cmd id */
+#define SDMMC_REL_CARD_ADDRESS     (1U)          /* Default relative card address */
+#define SDMMC_SINGLE_BLOCK         (1U)          /* Used for single block transaction */
+#define SDMMC_EXT_CSD_SEC_NUM      (212U)          /* Used to extract number of sectors from csd */
+#define SDMMC_BLOCK_SIZE           (512U)          /* Size of block for each transaction */
 
 /**
- * @brief generic macros to support the driver.
+ * @brief Controller index passed to the SDMMC APIs.
+ * SM has one controller. KM has mmc0 and mmc1.
  */
-#define SDMMC_DATA_XFER_NOT_PST    (0U)            /*!< Used for commands with no data xfer*/
-#define SDMMC_CMD_ID_CHECK_DI      (0U)          /*!< Used for responses with no command id*/
-#define SDMMC_CMD_CRC_CHECK_DI     (0U)          /*!< Used for responses with no crc*/
-#define SDMMC_DATA_XFER_PST        (1U)            /*!< Used for commands with data xfer*/
-#define SDMMC_IS_CARD_EMMC         (1U)          /*!< Check if the device is eMMC*/
-#define SDMMC_CMD_CRC_CHECK_EN     (1U)          /*!< Used for responses with crc*/
-#define SDMMC_CMD_ID_CHECK_EN      (1U)          /*!< Used for responses with cmd id*/
-#define SDMMC_REL_CARD_ADDRESS     (1U)          /*!< Default relative card address*/
-#define SDMMC_SINGLE_BLOCK         (1U)          /*!< Used for single block transaction*/
-#define SDMMC_EXT_CSD_SEC_NUM      (212U)          /*!< Used to extract number of sectors from csd */
-#define SDMMC_BLOCK_SIZE           (512U)          /*!< Size of block for each transaction*/
+#define SDMMC_CTRL0                (0U)
+#ifdef AGILEX27
+#define SDMMC_CTRL1                (1U)
+#endif
 
 /**
  * @brief Types of interrupts raised by the host controller.
@@ -131,28 +126,35 @@
 /* end of group sdmmc_macros */
 
 
-/**
- * @brief SDMMC context structure
- * @ingroup sdmmc_structs
- */
+/*
+    Variable: sdmmc_context
+
+    SDMMC context structure
+*/
 struct sdmmc_context;
 
-/**
- * @addtogroup sdmmc_fns
- * @{
- */
+/*
+    Group: Functions
 
-/**
- * @brief Callback function type
- *
- * @param[in] xfer_flag Flag indicating the type of transfer completion.
- */
+    Entry points and callback signatures for the SD/MMC driver.
+*/
+
+/*
+    Callback: sdmmc_cb_fun
+
+    Callback function type
+
+    Parameters:
+
+        xfer_flag - Flag indicating the type of transfer completion.
+*/
 typedef void (*sdmmc_cb_fun)(int32_t xfer_flag);
 
 /**
  * @brief Performs a single or multi-block read from a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl             Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pread_buffer     Pointer to the buffer where the read data will be stored.
  * @param[in] read_addr        The SD/eMMC address from which the data should be read.
  * @param[in] block_size       The size (in bytes) of each block to be read.
@@ -164,13 +166,14 @@ typedef void (*sdmmc_cb_fun)(int32_t xfer_flag);
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_read_block_sync(uint64_t *pread_buffer, uint64_t read_addr,
-        uint32_t block_size, uint32_t number_of_blocks);
+int32_t sdmmc_read_block_sync(uint32_t ctrl, uint64_t *pread_buffer,
+        uint64_t read_addr, uint32_t block_size, uint32_t number_of_blocks);
 
 /**
  * @brief Performs a single or multi-block write to a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl             Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pwrite_buffer    Pointer to the buffer containing the data to be written.
  * @param[in] write_addr       The SD/eMMC address to which the data should be written.
  * @param[in] block_size       The size (in bytes) of each block to be written.
@@ -182,13 +185,14 @@ int32_t sdmmc_read_block_sync(uint64_t *pread_buffer, uint64_t read_addr,
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_write_block_sync(uint64_t *pwrite_buffer, uint64_t write_addr,
-        uint32_t block_size, uint32_t number_of_blocks);
+int32_t sdmmc_write_block_sync(uint32_t ctrl, uint64_t *pwrite_buffer,
+        uint64_t write_addr, uint32_t block_size, uint32_t number_of_blocks);
 
 /**
  * @brief Performs a single or multi-block read from a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl                Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pread_buffer        Pointer to the buffer where the read data will be stored.
  * @param[in] read_addr           The SD/eMMC address from which the data should be read.
  * @param[in] block_size          The size (in bytes) of each block to be read.
@@ -201,14 +205,15 @@ int32_t sdmmc_write_block_sync(uint64_t *pwrite_buffer, uint64_t write_addr,
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_read_block_async(uint64_t *pread_buffer, uint64_t read_addr,
-        uint32_t block_size, uint32_t number_of_blocks, sdmmc_cb_fun
-        xfer_done_call_back);
+int32_t sdmmc_read_block_async(uint32_t ctrl, uint64_t *pread_buffer,
+        uint64_t read_addr, uint32_t block_size, uint32_t number_of_blocks,
+        sdmmc_cb_fun xfer_done_call_back);
 
 /**
  * @brief Performs a single or multi-block write to a specified address.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl             Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] pwrite_buffer    Pointer to the buffer containing the data to be written.
  * @param[in] write_addr       The SD/eMMC address to which the data should be written.
  * @param[in] block_size       The size (in bytes) of each block to be written.
@@ -221,14 +226,15 @@ int32_t sdmmc_read_block_async(uint64_t *pread_buffer, uint64_t read_addr,
  * - -EIO:    Command execution failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_write_block_async(uint64_t *pwrite_buffer, uint64_t write_addr,
-        uint32_t block_size, uint32_t number_of_blocks, sdmmc_cb_fun
-        xfer_done_call_back);
+int32_t sdmmc_write_block_async(uint32_t ctrl, uint64_t *pwrite_buffer,
+        uint64_t write_addr, uint32_t block_size, uint32_t number_of_blocks,
+        sdmmc_cb_fun xfer_done_call_back);
 
 /**
  * @brief Performs the initialization sequence on the card.
  * @warning If the input handle is invalid, this function silently takes no action.
  *
+ * @param[in] ctrl        Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  * @param[in] ptr_sec_num Pointer to the variable where the sector number will be stored.
  *
  * @return
@@ -236,25 +242,81 @@ int32_t sdmmc_write_block_async(uint64_t *pwrite_buffer, uint64_t write_addr,
  * - -EIO:    Card initialization failed.
  * - -EINVAL: One or more arguments are invalid.
  */
-int32_t sdmmc_init_card(uint64_t *ptr_sec_num);
+int32_t sdmmc_init_card(uint32_t ctrl, uint64_t *ptr_sec_num);
+
+/**
+ * @brief Card uses byte addressing. Capacity is at most 2 GB.
+ */
+#define SDMMC_CARD_SDSC    0U
+
+/**
+ * @brief Card uses block addressing. Capacity is above 2 GB.
+ */
+#define SDMMC_CARD_SDHC    1U
+
+/**
+ * @brief Read the card type stored by sdmmc_init_card().
+ *
+ * Valid after a successful SD init. An eMMC build has no SDHC bit.
+ *
+ * @param[in]  ctrl      Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
+ * @param[out] card_type SDMMC_CARD_SDHC or SDMMC_CARD_SDSC.
+ *
+ * @return
+ * - 0:        Type was stored.
+ * - -EINVAL:  ctrl or card_type is not valid.
+ * - -ENOTSUP: This build initialized an eMMC device.
+ */
+int32_t sdmmc_get_card_type(uint32_t ctrl, uint32_t *card_type);
+
+/**
+ * @brief Select the 25 MHz default-speed host clock.
+ */
+#define DEF_SPEED_EN    1U
+
+/**
+ * @brief Select the 50 MHz high-speed host clock.
+ */
+#define DEF_SPEED_DI    0U
+
+/**
+ * @brief Default-speed host clock, in MHz.
+ */
+#define DEF_SPEED_MHZ    25U
+
+/**
+ * @brief High-speed host clock, in MHz.
+ */
+#define HIGH_SPEED_MHZ    50U
+
+/**
+ * @brief Switch the host clock after sdmmc_init_card().
+ *
+ * @param[in] ctrl  Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
+ * @param[in] speed DEF_SPEED_EN or DEF_SPEED_DI.
+ *
+ * @return
+ * - 0:       Clock was updated.
+ * - -EINVAL: ctrl or speed is not valid.
+ * - -EIO:    The controller did not report a stable clock.
+ */
+int32_t sdmmc_set_host_speed(uint32_t ctrl, uint32_t speed);
 
 /**
  * @brief Checks whether a card is detected.
+ *
+ * @param[in] ctrl Controller index. Use SDMMC_CTRL0, or SDMMC_CTRL1 on KM.
  *
  * @return
  * - 1: Card is detected.
  * - 0: Card is not detected.
  */
-uint32_t sdmmc_is_card_present(void);
+uint32_t sdmmc_is_card_present(uint32_t ctrl);
 
 /**
  * @}
  */
 /* end of group sdmmc fns */
-
-/**
- * @}
- */
 /* end of group sdmmc */
 
 #endif/* __SOCFPGA_SDMMC__ */

@@ -6,11 +6,21 @@
  * This contains the register defintions for Agilex5 USB3.1 controller
  */
 
+/*
+    File: USB 3.0 Registers
+
+    This contains the register defintions for Agilex5 USB3.1 controller.
+*/
+
 #ifndef __SOCFPGA_USB3_REG_H__
 #define __SOCFPGA_USB3_REG_H__
 
 /* USB 3.1 controller base address */
+#ifdef AGILEX27
+#define USBBASE                                      (0x0d000000U)
+#else
 #define USBBASE                                      (0x11000000U)
+#endif
 
 /* CAPLENGTH */
 #define USB3_CAPLENGTH                               0x0000U

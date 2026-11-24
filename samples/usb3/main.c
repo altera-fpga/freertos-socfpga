@@ -1,11 +1,16 @@
 /*
- * SPDX-FileCopyrightText: Copyright (C) 2025 Altera Corporation
+ * SPDX-FileCopyrightText: Copyright (C) 2025-2026 Altera Corporation
  *
  * SPDX-License-Identifier: MIT-0
  *
  * Common entry function for all sample apps
  */
 
+/*
+    File: USB 3.0 Sample Entry Point
+
+    Common entry function for all sample apps.
+*/
 
 #include "FreeRTOS.h"
 #include "FreeRTOSConfig.h"
@@ -22,8 +27,19 @@
 
 void run_samples( void *arg );
 void usb3_sample_task(void);
+#ifndef SIMICS
 static void load_bitstream();
+#endif
 
+/*
+    Function: vApplicationTickHook
+
+    Tick hook, called by the kernel from the RTOS tick interrupt.
+
+    It runs in an interrupt context on every tick, so it must return quickly
+    and may only use the interrupt-safe API. FreeRTOS calls it only when
+    configUSE_TICK_HOOK is 1.
+*/
 void vApplicationTickHook( void )
 {
     /*
@@ -33,6 +49,16 @@ void vApplicationTickHook( void )
      * */
 }
 
+/*
+    Function: vApplicationMallocFailedHook
+
+    Called when the kernel cannot allocate memory.
+
+    pvPortMalloc() calls this when it has no block large enough, which happens
+    while creating a task, queue, timer or semaphore once the heap set by
+    configTOTAL_HEAP_SIZE is exhausted. FreeRTOS calls it only when
+    configUSE_MALLOC_FAILED_HOOK is 1.
+*/
 void vApplicationMallocFailedHook( void )
 {
     /* vApplicationMallocFailedHook() will only be called if
@@ -50,6 +76,15 @@ void vApplicationMallocFailedHook( void )
         ;
 }
 
+#ifndef SIMICS
+/*
+    Function: load_bitstream
+
+    Load core.rbf bitstream to configure the fpga fabric. This is essential if
+    the device boots in HPS first boot flow.
+
+    It calls <mmc_read_file> and <load_fpga_bitstream>.
+*/
 static void load_bitstream()
 {
     uint32_t file_size;
@@ -75,8 +110,18 @@ static void load_bitstream()
 
     PRINT("Loaded bitstream file successfully");
 }
+#endif
 
 
+/*
+    Function: samples_main
+
+    Sets the USB 3.0 sample running: creates the "Run_Samples" task, which
+    runs <run_samples>; then starts the FreeRTOS scheduler.
+
+    The scheduler is only started if the task was created, so a sample that
+    runs out of heap stops here instead of running with nothing to do.
+*/
 void samples_main()
 {
     BaseType_t xReturn;
@@ -90,21 +135,54 @@ void samples_main()
 
 }
 
+/*
+    Function: run_samples
+
+    Task that carries out the USB 3.0 sample: runs <load_bitstream> and
+    <usb3_sample_task>.
+
+    It then suspends itself, leaving the scheduler to run the remaining tasks.
+
+    Parameters:
+        arg - Not used.
+*/
 void run_samples( void *arg )
 {
     (void) arg;
 
-    /* Load core.rbf bitstream to configure the fpga fabric.
+    /* 
+	 * load_bitstream is skipped for:
+     * 
+     * Agilex5 Simics USB3 bring-up: mmc_read_file() hangs
+	 * after "Reading the rbf file from sdmmc" (SDMMC/FatFs path).
+	 * 
+     * Agilex 7 Simics USB3 bring-up: Error in loading rbf
+     * 
+     * Re-enable for HPS-first hardware that needs fabric config.
+	 */
+    #ifdef SIMICS
+    PRINT("Skipping load_bitstream in SIMICS");
+    #else
+    /*
+     * Load core.rbf bitstream to configure the fpga fabric.
      * This is essential if the device boots in HPS first
 	 * boot flow.
-	 */
+     */
     load_bitstream();
-
+    #endif
     usb3_sample_task();
 
     vTaskSuspend(NULL);
 }
 
+/*
+    Function: prvSetupHardware
+
+    Brings the platform up before any task runs.
+
+    Calls <interrupt_init_gic>, <smmu_enable> and <console_init>, in that
+    order.
+*/
 static void prvSetupHardware( void )
 {
     /* Initialize the GIC. */
@@ -119,11 +197,32 @@ static void prvSetupHardware( void )
 #endif
 }
 
+/*
+    Function: vApplicationIdleHook
+
+    Idle hook, called repeatedly from the idle task.
+
+    It must never attempt to block or suspend, because the idle task has to
+    stay ready to run. FreeRTOS calls it only when configUSE_IDLE_HOOK is 1.
+*/
 void vApplicationIdleHook( void )
 {
 }
 
 
+/*
+    Function: main
+
+    Entry point for the USB 3.0 sample.
+
+    Everything the sample does starts here: it calls <prvSetupHardware> and
+    <samples_main>. The loop at the end never falls through, so this is the
+    last frame on the stack for the life of the system.
+
+    Returns:
+        Never returns. The scheduler owns the processor from here on, and the
+        sample runs until the device is reset.
+*/
 int main( void )
 {
     prvSetupHardware();

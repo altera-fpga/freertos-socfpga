@@ -1,26 +1,37 @@
-/******************************************************************************
-* Copyright (c) 2022 - 2023 Advanced Micro Devices, Inc. All Rights Reserved.
-*
-* SPDX-License-Identifier: MIT
-*
-* Permission is hereby granted, free of charge, to any person obtaining a copy of
-* this software and associated documentation files (the "Software"), to deal in
-* the Software without restriction, including without limitation the rights to
-* use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-* the Software, and to permit persons to whom the Software is furnished to do so,
-* subject to the following conditions:
-*
-* The above copyright notice and this permission notice shall be included in all
-* copies or substantial portions of the Software.
-*
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-* FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-* COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-* IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-* CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-*
-******************************************************************************/
+/*
+    ***************************************************************************
+    Copyright (c) 2022 - 2023 Advanced Micro Devices, Inc. All Rights
+    Reserved.
+
+    SPDX-License-Identifier: MIT
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the "Software"),
+    to deal in the Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, sublicense,
+    and/or sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+    ****************************************************************************
+*/
+
+/*
+    File: Cpu Init
+
+    Modifications for SoC FPGA.
+*/
+
 /*
  * SPDX-FileCopyrightText: Copyright (C) 2025-2026 Altera Corporation
  *
@@ -106,6 +117,17 @@ _stack_setup:
     ldr x0, =_STACK_START
     ldr x1, =_STACK_EL012
     msub x0, x1, x3, x0      /* x0 = __stack_top - (_STACK_EL012 * core_id) */
+#ifdef HV_GUEST_EL1
+    /* Guest enters at EL1 (HV_GUEST_EL1=ON). Skip EL2 region and install
+     * the EL1 stack on the current SP only. MSR SP_EL1 / MSR SP_EL0 from
+     * EL1 are forbidden (SP_EL1 encoding requires EL2+); they trap to the
+     * hypervisor and on HYPERVISOR inject an UNDEF that hangs the guest on its
+     * sync-exception vector. The bare-metal path below still pre-seeds
+     * EL2/EL1/EL0 because it boots at EL3 and drops through the ELs. */
+    ldr x1, =_EL2_STACK_SIZE
+    sub x0, x0, x1
+    mov sp, x0
+#else
     /* EL2 top */
     mov sp, x0
     /* EL1 top = EL2 top - EL2 size */
@@ -116,6 +138,7 @@ _stack_setup:
     ldr x1, =_EL1_STACK_SIZE
     sub x0, x0, x1
     msr sp_el0, x0
+#endif
 
     ret
 
@@ -156,7 +179,15 @@ _core_setup:
     MOV x1, #1
 
     ISB
+#ifndef HV_GUEST_EL1
+    /* ICC_SRE_EL2 is only accessible from EL2/EL3. When this image is built
+     * as a hypervisor guest that enters at EL1 (HV_GUEST_EL1=ON, e.g. for
+     * HYPERVISOR) ICC_SRE_EL2.SRE has already been programmed by the hypervisor;
+     * executing this MSR from EL1 traps to EL2 and on HYPERVISOR injects an UNDEF
+     * that aborts the VM. Skip the write - the currentEL fallthrough below
+     * handles the EL1 entry path. */
     MSR ICC_SRE_EL2, x0
+#endif
     ISB
     /* SRE = 1, Enable the Ssystem register interface for the current security level. */
     MSR ICC_SRE_EL1, x1

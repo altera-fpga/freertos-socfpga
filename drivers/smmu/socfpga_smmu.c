@@ -1,16 +1,25 @@
 /*
- * SPDX-FileCopyrightText: Copyright (C) 2025 Altera Corporation
+ * SPDX-FileCopyrightText: Copyright (C) 2025-2026 Altera Corporation
  *
  * SPDX-License-Identifier: MIT-0
  *
  * Implementation of simple SMMU configuration
  */
 
+/*
+    File: SMMU Driver Implementation
+
+    Implementation of simple SMMU configuration.
+*/
+
 #include <stdint.h>
 #include <stdbool.h>
+#include <string.h>
 #include <errno.h>
 #include "socfpga_smmu.h"
 #include "socfpga_smmu_reg.h"
+#include "socfpga_smmu_config.h"
+#include "socfpga_sys_mngr_reg.h"
 #include "socfpga_cache.h"
 #include "socfpga_defines.h"
 #include "socfpga_platform.h"
@@ -69,7 +78,7 @@
 #define CMD_TLBI_NSNH_ALL    0x30
 #define CMD_CFGI_CD_ALL      0x06
 #define CMD_SYNC             0x46
-#define CMD_COUNT            0x5
+#define CMD_COUNT            0x8
 #define MAX_RETRY_COUNTER    100
 #define SMMU_MEM_OFFSET_L1_IDX(x)    ((uint64_t)(x) << 30ULL)
 
@@ -96,17 +105,27 @@
 #define SMMU_OP_SUCCESS    0
 #define SMMU_OP_FAIL       -1
 
+/* Same encoding as ATF: R/W MMUSID = stream ID (USB1 / USB3.1 = 7) */
+#define SMMU_TBU_SID_VAL(sid)    ((((uint32_t)(sid)) << 16) | ((uint32_t)(sid)))
+/* WSTREAMIDEN | RSTREAMIDEN */
+#define SMMU_TBU_STREAM_CTRL_EN    0x3U
+
 static void smmu_prepare_context_1tb(void);
 static void smmu_prepare_context_512mb(void);
 static void smmu_prepare_stream_table(uint8_t index);
 static void smmu_prepare_page_tables_512mb(void);
 static void smmu_prepare_page_tables_1tb(void);
+static void smmu_setup_usb_tbu_stream_ids(void);
+static void smmu_clear_gbpa_abort(void);
 static int32_t enable_command_queue(void);
 static int32_t smmu_manage_command_queue(void);
 static int32_t enable_event_queue(void);
 
 static smmu_descriptors_t smmu_descriptors;
 
+/*
+    Function: smmu_prepare_context_1tb
+*/
 static void smmu_prepare_context_1tb(void)
 {
     smmu_descriptors.context_desc_1tb.T0SZ = T0SZ_1TB;
@@ -129,6 +148,9 @@ static void smmu_prepare_context_1tb(void)
             sizeof(context_desc_t));
 }
 
+/*
+    Function: smmu_prepare_context_512mb
+*/
 static void smmu_prepare_context_512mb(void)
 {
     /*setting T0SZ as 35U : bits used = 64 - T0SZ*/
@@ -152,26 +174,96 @@ static void smmu_prepare_context_512mb(void)
             sizeof(context_desc_t));
 }
 
+/*
+ * Program USB TBU so USB DMA is tagged with the DT stream IDs
+ * (usb31 { iommus = <&smmu 7>; }, usb0 { iommus = <&smmu 6>; }).
+ * Agilex27/KM: HSP sysmgr 0x52x/0x53x bank.
+ * Agilex5: SYS_MNGR IO_TBU 0x18x/0x1Bx offsets.
+ */
+static void smmu_setup_usb_tbu_stream_ids(void)
+{
+#if ENABLE_SMMU_USB3
+    const uint32_t sid = SMMU_TBU_SID_VAL(SMMU_STREAM_ID_USB1);
+
+#ifdef AGILEX27
+    WR_REG32(SYS_MNGR_HS_BASE_ADDR + SYS_MNGR_HS_USB31_TBU_STREAM_ID, sid);
+    WR_REG32(SYS_MNGR_HS_BASE_ADDR + SYS_MNGR_HS_USB31_TBU_STREAM_CTRL,
+            SMMU_TBU_STREAM_CTRL_EN);
+#else
+    WR_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_IO_TBU_STREAM_ID_AX_REG_2_USB3, sid);
+    WR_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_IO_TBU_STREAM_CTRL_REG_2_USB3,
+            SMMU_TBU_STREAM_CTRL_EN);
+#endif
+#endif
+
+#if ENABLE_SMMU_USB2
+    const uint32_t sid0 = SMMU_TBU_SID_VAL(SMMU_STREAM_ID_USB0);
+
+#ifdef AGILEX27
+    WR_REG32(SYS_MNGR_HS_BASE_ADDR + SYS_MNGR_HS_USB0_TBU_STREAM_ID, sid0);
+    WR_REG32(SYS_MNGR_HS_BASE_ADDR + SYS_MNGR_HS_USB0_TBU_STREAM_CTRL,
+            SMMU_TBU_STREAM_CTRL_EN);
+#else
+    WR_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_IO_TBU_STREAM_ID_AX_REG_2_USB2, sid0);
+    WR_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_IO_TBU_STREAM_CTRL_REG_2_USB2,
+            SMMU_TBU_STREAM_CTRL_EN);
+#endif
+#endif
+}
+
+/* Clear GBPA.ABORT so traffic is not globally aborted around SMMUEN. */
+static void smmu_clear_gbpa_abort(void)
+{
+    uint32_t gbpa;
+    uint32_t retry = MAX_RETRY_COUNTER;
+
+    gbpa = RD_REG32(SMMU_BASE_ADDR + SMMU_GBPA);
+    gbpa &= ~SMMU_GBPA_ABORT_MASK;
+    gbpa |= SMMU_GBPA_UPDATE_MASK;
+    WR_REG32(SMMU_BASE_ADDR + SMMU_GBPA, gbpa);
+
+    do
+    {
+        gbpa = RD_REG32(SMMU_BASE_ADDR + SMMU_GBPA);
+        if (retry == 0U)
+        {
+            break;
+        }
+        retry--;
+    } while ((gbpa & SMMU_GBPA_UPDATE_MASK) != 0U);
+}
+
 static void smmu_prepare_stream_table(uint8_t index)
 {
     uint32_t reg_val = 0;
 
+    (void)memset(&smmu_descriptors.stream_table[index], 0, sizeof(stream_table_t));
+
     smmu_descriptors.stream_table[index].S1CIR = NORMAL_WB_NR_ALLOC;
     smmu_descriptors.stream_table[index].S1COR = NORMAL_WB_NR_ALLOC;
     smmu_descriptors.stream_table[index].S1CSH = 0x3;
-    smmu_descriptors.stream_table[index].EATS = EN_FULL_ATS;
+    /* USB/xHCI has no ATS — leave EATS=0 for bypass STEs */
+    smmu_descriptors.stream_table[index].EATS = 0;
     smmu_descriptors.stream_table[index].NSCFG = UNPRIVILEGED_ACCESS;
     smmu_descriptors.stream_table[index].S1STALLD = ENABLE_CONFIG;
     smmu_descriptors.stream_table[index].STRW = NS_EL2;
     smmu_descriptors.stream_table[index].SHCFG = 1;
     smmu_descriptors.stream_table[index].PRIVCFG = UNPRIVILEGED_ACCESS;
     smmu_descriptors.stream_table[index].V = VALID_TABLE;
-    smmu_descriptors.stream_table[index].DRE = ENABLE_CONFIG;
-    smmu_descriptors.stream_table[index].DCP = ENABLE_CONFIG;
+    smmu_descriptors.stream_table[index].DRE = 0;
+    smmu_descriptors.stream_table[index].DCP = 0;
     smmu_descriptors.stream_table[index].ALLOCCFG = 0xE;
-    smmu_descriptors.stream_table[index].IMP_DEFINED_0 = 0xF;
     smmu_descriptors.stream_table[index].INSTCFG = 0x2;
+    /* Force Normal WB attributes for DMA into DRAM (incoming attrs may be Device) */
+    smmu_descriptors.stream_table[index].MTCFG = 1;
+    smmu_descriptors.stream_table[index].MemAttr = 0xF;
 
+#ifdef AGILEX27
+    /* AGILEX27 has no Agilex5 A0 SDM translation workaround or POR1 scratch register. */
+    smmu_descriptors.stream_table[index].Config = SMMU_BYPASS_MODE;
+    smmu_descriptors.stream_table[index].S1ContextPtr =
+            (uint64_t)&smmu_descriptors.context_desc_1tb >> 6;
+#else
     if (index == SMMU_STREAM_ID_SDM &&
             socfpga_platform_get_variant() == PLAT_AGILEX5_REVA)
     {
@@ -181,6 +273,10 @@ static void smmu_prepare_stream_table(uint8_t index)
          * platforms, this translation is not required.
          */
             smmu_descriptors.stream_table[index].Config = SMMU_EN_S1_TRANS;
+            smmu_descriptors.stream_table[index].EATS = EN_FULL_ATS;
+            smmu_descriptors.stream_table[index].DRE = ENABLE_CONFIG;
+            smmu_descriptors.stream_table[index].DCP = ENABLE_CONFIG;
+            smmu_descriptors.stream_table[index].IMP_DEFINED_0 = 0xF;
             smmu_descriptors.stream_table[index].S1ContextPtr =
                     (uint64_t)&smmu_descriptors.context_desc_512mb >> 6;
     }
@@ -190,6 +286,7 @@ static void smmu_prepare_stream_table(uint8_t index)
         smmu_descriptors.stream_table[index].S1ContextPtr =
                 (uint64_t)&smmu_descriptors.context_desc_1tb >> 6;
     }
+#endif
     cache_force_write_back(&smmu_descriptors.stream_table[index],
             sizeof(stream_table_t));
 
@@ -197,9 +294,15 @@ static void smmu_prepare_stream_table(uint8_t index)
     WR_REG32(SMMU_BASE_ADDR + SMMU_STRTAB_BASE_LO, reg_val);
     WR_REG32(SMMU_BASE_ADDR + SMMU_STRTAB_BASE_HI,
             (uint32_t)1 << SMMU_STRTAB_BASE_HI_RA_POS);
-    WR_REG32(SMMU_BASE_ADDR + SMMU_STRTAB_BASE_CFG, 4);
+    /* LOG2SIZE=5 covers StreamIDs 0..31 (SMMU_MAX_STREAM_ID=0x20) */
+    WR_REG32(SMMU_BASE_ADDR + SMMU_STRTAB_BASE_CFG, 5);
 }
 
+/*
+    Function: smmu_prepare_page_tables_512mb
+
+    Calls <cache_force_write_back>.
+*/
 static void smmu_prepare_page_tables_512mb(void)
 {
     uint64_t address_offset = ADDR_SPACE_SDM;
@@ -232,6 +335,9 @@ static void smmu_prepare_page_tables_512mb(void)
             sizeof(smmu_descriptors.lvl1_page_table_512mb));
 }
 
+/*
+    Function: smmu_prepare_page_tables_1tb
+*/
 static void smmu_prepare_page_tables_1tb(void)
 {
     uint64_t address_offset = ADDR_SPACE_PER;
@@ -272,6 +378,9 @@ static void smmu_prepare_page_tables_1tb(void)
 
 }
 
+/*
+    Function: enable_command_queue
+*/
 static int32_t enable_command_queue(void)
 {
     uint32_t reg_val = 0;
@@ -301,6 +410,9 @@ static int32_t enable_command_queue(void)
     return SMMU_OP_SUCCESS;
 }
 
+/*
+    Function: enable_event_queue
+*/
 static int32_t enable_event_queue(void)
 {
     uint32_t reg_val = 0;
@@ -359,10 +471,20 @@ int32_t smmu_enable(void)
     smmu_prepare_page_tables_1tb();
     smmu_prepare_context_1tb();
 
+    /* Tag USB DMA with the DT stream IDs before SMMUEN */
+    smmu_setup_usb_tbu_stream_ids();
+
+#ifdef AGILEX27
+    /* The DMAC masters use stream ID 0 on Agilex27 */
+    for (uint8_t i = 0U; i < (SMMU_MAX_STREAM_ID + 1U); i++)
+#else
     for (uint8_t i = 1U; i < (SMMU_MAX_STREAM_ID + 1U); i++)
+#endif
     {
         smmu_prepare_stream_table(i);
     }
+
+    smmu_clear_gbpa_abort();
 
     reg_val = (((uint32_t)0x3 << SMMU_CR1_QUEUE_IC_POS) |
             ((uint32_t)0x1 <<
@@ -371,8 +493,16 @@ int32_t smmu_enable(void)
             SMMU_CR1_QUEUE_SH_POS) | ((uint32_t)0x3 << SMMU_CR1_TABLE_SH_POS));
 
     WR_REG32(SMMU_BASE_ADDR + SMMU_CR1, reg_val);
+
+    /* Invalidate STE/TLBI before SMMUEN so first DMA sees valid bypass STEs */
+    ret = smmu_manage_command_queue();
+    if (ret == SMMU_OP_FAIL)
+    {
+        return -EIO;
+    }
+
     reg_val = RD_REG32(SMMU_BASE_ADDR + SMMU_CR0);
-    reg_val |= 1U;
+    reg_val |= (1U << SMMU_CR0_SMMUEN_POS);
     WR_REG32(SMMU_BASE_ADDR + SMMU_CR0, reg_val);
 
     do
@@ -384,13 +514,8 @@ int32_t smmu_enable(void)
         }
         retry--;
 
-    } while(((reg_val & 1U) << (SMMU_CR0_SMMUEN_POS)) == 0U);
+    } while ((reg_val & (1U << SMMU_CR0_SMMUEN_POS)) == 0U);
 
-    ret = smmu_manage_command_queue();
-    if (ret == SMMU_OP_FAIL)
-    {
-        return -EIO;
-    }
     return 0;
 }
 
@@ -402,11 +527,15 @@ int32_t smmu_enable(void)
  * PROD index is updated by SMMU after inserting an item to the queue
  * The CONS index is updated by the software after consuming the command
  */
-/*PROD index indicates the next index the items to be added if the queue is not
- * full
- * CONS index indicates the next index the items to be read if the queue is not
- * empty
- */
+/*
+    Function: smmu_manage_command_queue
+
+    PROD index indicates the next index the items to be added if the queue is not
+    full
+    CONS index indicates the next index the items to be read if the queue is not
+    empty
+*/
+
 
 static int32_t smmu_manage_command_queue(void)
 {
@@ -414,16 +543,23 @@ static int32_t smmu_manage_command_queue(void)
     uint32_t reg_val = 0;
     uint32_t retry = MAX_RETRY_COUNTER;
 
+    /* Invalidate STE for SID0 (TBU default), USB3 SID7, and SDM */
     smmu_descriptors.command_desc[0].W0 = CMD_CFGI_STE;
-    smmu_descriptors.command_desc[0].W1 = SDM_STREAM_ID;
+    smmu_descriptors.command_desc[0].W1 = 0U;
 
-    smmu_descriptors.command_desc[1].W0 = CMD_TLBI_NSNH_ALL;
+    smmu_descriptors.command_desc[1].W0 = CMD_CFGI_STE;
+    smmu_descriptors.command_desc[1].W1 = SMMU_STREAM_ID_USB1;
 
-    smmu_descriptors.command_desc[2].W0 = CMD_CFGI_CD_ALL;
+    smmu_descriptors.command_desc[2].W0 = CMD_CFGI_STE;
+    smmu_descriptors.command_desc[2].W1 = SDM_STREAM_ID;
 
-    smmu_descriptors.command_desc[3].W0 = CMD_SYNC;
+    smmu_descriptors.command_desc[3].W0 = CMD_TLBI_NSNH_ALL;
 
-    index = 4;
+    smmu_descriptors.command_desc[4].W0 = CMD_CFGI_CD_ALL;
+
+    smmu_descriptors.command_desc[5].W0 = CMD_SYNC;
+
+    index = 6;
     cache_force_write_back((void *)smmu_descriptors.command_desc,
             (size_t)index * sizeof(command_desc_t));
 

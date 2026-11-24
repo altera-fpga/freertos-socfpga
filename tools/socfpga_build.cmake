@@ -257,38 +257,51 @@ if(QUARTUS_PFG_EXECUTABLE)
     endif()
 endif()
 
-get_filename_component(SOCFPGA_SOF_FILE ${SOF_PATH} NAME)
-set(SOCFPGA_SOF_FILE ${SOCFPGA_SOF_FILE} CACHE STRING "Name of the SOF file to be used for the FPGA")
+# SOF/PFG file plumbing - only needed when producing SD/eMMC/QSPI flash images
+# from the per-sample CMakeLists via add_sd_image/add_qspi_image. When
+# HV_GUEST_BIN is ON the per-sample CMakeLists skip those calls (and
+# download_dep.cmake never runs to set SOF_PATH), so the get_filename_component
+# below would error with "incorrect number of arguments". Skip the whole block
+# for raw-.bin-loader builds.
+if(NOT HV_GUEST_BIN)
+    get_filename_component(SOCFPGA_SOF_FILE ${SOF_PATH} NAME)
+    set(SOCFPGA_SOF_FILE ${SOCFPGA_SOF_FILE} CACHE STRING "Name of the SOF file to be used for the FPGA")
 
-add_custom_command(
-    OUTPUT  "${CMAKE_BINARY_DIR}/${SOCFPGA_SOF_FILE}"
-    COMMAND ${CMAKE_COMMAND} -E echo "Checking SOF file: ${SOF_PATH}"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${SOF_PATH}"
-            "${CMAKE_BINARY_DIR}/${SOCFPGA_SOF_FILE}"
-    DEPENDS "${SOF_PATH}"
-    VERBATIM
-)
+    add_custom_command(
+        OUTPUT  "${CMAKE_BINARY_DIR}/${SOCFPGA_SOF_FILE}"
+        COMMAND ${CMAKE_COMMAND} -E echo "Checking SOF file: ${SOF_PATH}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${SOF_PATH}"
+                "${CMAKE_BINARY_DIR}/${SOCFPGA_SOF_FILE}"
+        DEPENDS "${SOF_PATH}"
+        VERBATIM
+    )
 
-add_custom_target(get_sof_file
-    DEPENDS ${CMAKE_BINARY_DIR}/${SOCFPGA_SOF_FILE}
-)
+    add_custom_target(get_sof_file
+        DEPENDS ${CMAKE_BINARY_DIR}/${SOCFPGA_SOF_FILE}
+    )
 
-add_custom_target(get_sd_pfg_file
-    COMMAND ${CMAKE_COMMAND} -E echo "Checking PFG_SDMMC file: ${PFG_SDMMC}"
-    COMMAND ${CMAKE_COMMAND} -E compare_files "${PFG_SDMMC}" "${PFG_SDMMC}"
-    DEPENDS "${PFG_SDMMC}"
-    VERBATIM
-)
+    add_custom_target(get_sd_pfg_file
+        COMMAND ${CMAKE_COMMAND} -E echo "Checking PFG_SDMMC file: ${PFG_SDMMC}"
+        COMMAND ${CMAKE_COMMAND} -E compare_files "${PFG_SDMMC}" "${PFG_SDMMC}"
+        DEPENDS "${PFG_SDMMC}"
+        VERBATIM
+    )
 
-add_custom_target(get_qspi_pfg_file
-    COMMAND ${CMAKE_COMMAND} -E echo "Checking PFG_QSPI file: ${PFG_QSPI}"
-    COMMAND ${CMAKE_COMMAND} -E compare_files "${PFG_QSPI}" "${PFG_QSPI}"
-    DEPENDS "${PFG_QSPI}"
-    VERBATIM
-)
+    add_custom_target(get_qspi_pfg_file
+        COMMAND ${CMAKE_COMMAND} -E echo "Checking PFG_QSPI file: ${PFG_QSPI}"
+        COMMAND ${CMAKE_COMMAND} -E compare_files "${PFG_QSPI}" "${PFG_QSPI}"
+        DEPENDS "${PFG_QSPI}"
+        VERBATIM
+    )
+endif()
 
 function(add_sd_image executable_name)
+    # Raw-.bin hypervisor-guest builds do not produce SD/eMMC flash images.
+    if(HV_GUEST_BIN)
+        message(STATUS "HV_GUEST_BIN=ON: skipping add_sd_image(${executable_name})")
+        return()
+    endif()
     if(executable_name MATCHES "\\.elf$")
         string(REGEX REPLACE "\\.elf$" ".bin" BIN_FILE "${executable_name}")
     else()
@@ -353,6 +366,11 @@ function(add_sd_image executable_name)
 endfunction()
 
 function(add_qspi_image executable_name)
+    # Raw-.bin hypervisor-guest builds do not produce QSPI flash images.
+    if(HV_GUEST_BIN)
+        message(STATUS "HV_GUEST_BIN=ON: skipping add_qspi_image(${executable_name})")
+        return()
+    endif()
     if(executable_name MATCHES "\\.elf$")
         string(REGEX REPLACE "\\.elf$" ".bin" BIN_FILE "${executable_name}")
     else()

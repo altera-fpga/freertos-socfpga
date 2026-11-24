@@ -6,10 +6,24 @@
  * SMMU register definitions
  */
 
+/*
+    File: SMMU Registers
+
+    SMMU register definitions.
+
+    The definitions fall into the S_TCU_*, SMMU_PMCG_*, SMMU_S_*,
+    SMMU_IDR0_*, SMMU_PRIQ_* and SMMU_EVENTQ_* families, plus 29 smaller
+    groups.
+*/
+
 #ifndef _SOCFPGA_SMMU_REG_H_
 #define _SOCFPGA_SMMU_REG_H_
 
+#ifdef AGILEX27
+#define SMMU_BASE_ADDR                          0x0C100000
+#else
 #define SMMU_BASE_ADDR                          0x16000000
+#endif
 /* SMMU_IDR0 */
 #define SMMU_IDR0                               0x0000
 /* SMMU_IDR1 */

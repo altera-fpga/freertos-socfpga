@@ -7,6 +7,12 @@
  */
 
 /*
+    File: QSPI Flash Driver Implementation
+
+    HAL driver implementation for Flash.
+*/
+
+/*
  * This the implementation of QSPI Flash driver for SoC FPGA. This flash driver has
  * a layered design as shown in the diagram below
  *
@@ -56,14 +62,24 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#ifdef AGILEX27
+#include "FreeRTOS.h"
+#include "task.h"
+#endif
 #include "osal_log.h"
 #include "socfpga_flash_adapter.h"
 #include "socfpga_flash.h"
 #include "socfpga_qspi.h"
+#include "socfpga_qspi_ll.h"
 
-#define FLASH_MAX_WAIT_TIME    0xFFFFFFFFU        /*!< Maximum wait time for mutex lock. */
+#define FLASH_MAX_WAIT_TIME    0xFFFFFFFFU        /* Maximum wait time for mutex lock. */
 
-/*The Flash handle*/
+/*
+    Struct: flash_handle
+
+    The Flash handle
+*/
+
 struct flash_handle
 {
     uint8_t slave_select;
@@ -95,7 +111,155 @@ static struct flash_adapter *adapter_list[] =
     &m25q_adapter
     /*Add other adapters*/
 };
+#ifdef AGILEX27
+#if QSPI_ENABLE_INT_MODE
+static void flash_async_transfer_task(void *argument)
+{
+    flash_handle_t flash_handle = (flash_handle_t)argument;
+    qspi_descriptor_t *desc = &flash_handle->desc;
+    uint32_t transferred = 0U;
+    int result;
 
+    if (desc->is_wr_op != 0)
+    {
+        result = qspi_indirect_write(desc->start_addr, desc->buffer,
+                desc->xfer_size, &transferred);
+    }
+    else
+    {
+        result = qspi_indirect_read(desc->start_addr, desc->buffer,
+                desc->xfer_size, &transferred);
+    }
+
+    if (osal_mutex_lock(desc->mutex, FLASH_MAX_WAIT_TIME))
+    {
+        desc->bytes_left = (result == QSPI_OK && transferred <= desc->xfer_size)
+                ? desc->xfer_size - transferred : desc->xfer_size;
+        desc->is_busy = false;
+        (void)osal_mutex_unlock(desc->mutex);
+    }
+    else
+    {
+        result = QSPI_ERROR;
+    }
+
+    if ((result == QSPI_OK) && (transferred != desc->xfer_size))
+    {
+        result = QSPI_ERROR;
+    }
+    if (flash_handle->xflash_callback != NULL)
+    {
+        flash_handle->xflash_callback(result == QSPI_OK ? QSPI_OK : QSPI_ERROR,
+                desc->cb_usercontext);
+    }
+
+    vTaskDelete(NULL);
+}
+
+static int flash_start_async_transfer(flash_handle_t flash_handle,
+        uint32_t address, uint8_t *buffer, uint32_t size, BaseType_t is_write)
+{
+    qspi_descriptor_t *desc = &flash_handle->desc;
+
+    if (!osal_mutex_lock(desc->mutex, FLASH_MAX_WAIT_TIME))
+    {
+        return -ETIMEDOUT;
+    }
+    if ((flash_handle->is_open == 0) || (desc->is_busy != 0))
+    {
+        (void)osal_mutex_unlock(desc->mutex);
+        return (flash_handle->is_open == 0) ? -EINVAL : -EBUSY;
+    }
+
+    desc->is_busy = true;
+    desc->is_wr_op = is_write;
+    desc->is_async = true;
+    desc->buffer = buffer;
+    desc->xfer_size = size;
+    desc->bytes_left = size;
+    desc->start_addr = address;
+    if (!osal_mutex_unlock(desc->mutex))
+    {
+        desc->is_busy = false;
+        return -ETIMEDOUT;
+    }
+
+    if (xTaskCreate(flash_async_transfer_task, "Flash_Xfer",
+            configMINIMAL_STACK_SIZE, flash_handle, tskIDLE_PRIORITY + 1U,
+            NULL) != pdPASS)
+    {
+        if (osal_mutex_lock(desc->mutex, FLASH_MAX_WAIT_TIME))
+        {
+            desc->is_busy = false;
+            (void)osal_mutex_unlock(desc->mutex);
+        }
+        return -ENOMEM;
+    }
+
+    return 0;
+}
+#endif
+#endif
+
+#ifdef AGILEX27
+static int flash_read_sfdp(flash_handle_t pflash)
+{
+    uint32_t sfdp_header[2] = { 0U };
+    uint32_t param_header[2] = { 0U };
+    const uint8_t *header_bytes = (const uint8_t *)sfdp_header;
+    const uint8_t *parameter_bytes = (const uint8_t *)param_header;
+    int32_t ret;
+    struct sfdp_object *sfdp = &pflash->adapter->sfdp;
+
+    ret = qspi_read_sfdp(SFDP_START_ADDR, SFDP_HEADER_SIZE, &sfdp_header[0]);
+
+    if (ret != QSPI_OK)
+    {
+        ERROR("SFDP header read failed.");
+        return -EIO;
+    }
+
+        if (memcmp(header_bytes, "SFDP", SFDP_SGN_NUM_BYTES) != 0)
+    {
+        ERROR("Invalid SFDP signature: 0x%x", sfdp_header[0]);
+        return -EIO;
+    }
+        uint32_t parameter_count = (uint32_t)header_bytes[6] + 1U;
+        if ((parameter_count > MAX_PARAM_HEADERS) ||
+            (parameter_count > MAX_PARAM_TABLES))
+    {
+        ERROR("SFDP parameter count %u exceeds adapter capacity", parameter_count);
+        return -EIO;
+        }
+        (void)memcpy(sfdp->std_header.signature, header_bytes, SFDP_SGN_NUM_BYTES);
+        sfdp->std_header.min_rev = header_bytes[4];
+        sfdp->std_header.major_rev = header_bytes[5];
+        sfdp->std_header.num_parameter_tables = (uint8_t)parameter_count;
+
+        for (uint32_t parameter_index = 0U; parameter_index < parameter_count;
+            parameter_index++)
+        {
+        ret = qspi_read_sfdp(SFDP_PARAM_START_ADDR +
+            parameter_index * PARAM_HEADER_SIZE, PARAM_HEADER_SIZE,
+            param_header);
+        if (ret != QSPI_OK)
+        {
+            ERROR("SFDP parameter header read failed");
+            return -EIO;
+        }
+        sfdp->param_header[parameter_index].param_id = parameter_bytes[0];
+        sfdp->param_header[parameter_index].min_rev = parameter_bytes[1];
+        sfdp->param_header[parameter_index].major_rev = parameter_bytes[2];
+        sfdp->param_header[parameter_index].parameter_length = parameter_bytes[3];
+        sfdp->param_header[parameter_index].parameter_table_offset =
+            (uint32_t)parameter_bytes[4] |
+            ((uint32_t)parameter_bytes[5] << 8U) |
+            ((uint32_t)parameter_bytes[6] << 16U);
+    }
+
+    return 0;
+}
+#else
 static int flash_read_sfdp(flash_handle_t pflash)
 {
     uint64_t sfdp_header_raw, param_header_raw;
@@ -153,6 +317,7 @@ static int flash_read_sfdp(flash_handle_t pflash)
 
     return 0;
 }
+#endif
 
 flash_handle_t flash_open(uint32_t flash_num)
 {
@@ -408,6 +573,20 @@ int flash_write_sync(flash_handle_t flash_handle, uint32_t address,
     return ret;
 }
 
+#ifdef AGILEX27
+#if QSPI_ENABLE_INT_MODE
+int flash_write_async(flash_handle_t flash_handle, uint32_t address,
+        uint8_t *data, uint32_t size)
+{
+    if ((flash_handle == NULL) || (data == NULL) || (size == 0U))
+    {
+        ERROR("Invalid arguments");
+        return -EINVAL;
+    }
+    return flash_start_async_transfer(flash_handle, address, data, size, true);
+}
+#endif
+#else
 #if QSPI_ENABLE_INT_MODE
 int flash_write_async(flash_handle_t flash_handle, uint32_t address,
         uint8_t *data, uint32_t size)
@@ -486,6 +665,7 @@ int flash_write_async(flash_handle_t flash_handle, uint32_t address,
     return 0;
 }
 #endif
+#endif
 
 int flash_read_sync(flash_handle_t flash_handle, uint32_t address,
         uint8_t *buffer, uint32_t size)
@@ -537,7 +717,9 @@ int flash_read_sync(flash_handle_t flash_handle, uint32_t address,
 
     INFO("Read sync transfer started. Reading %d bytes of data starting from the offset 0x%x",
             size, address);
-    qspi_enable_int(QSPI_INDDONE_AND_XFERBRCH);
+
+    /* First chunk with IRQs off so ISR cannot race the task. */
+    qspi_disable_int(QSPI_XFER_LVLBRCH | QSPI_IND_OPDONE);
     ret = qspi_indirect_read(address, buffer, size, &r_count);
     if (ret != QSPI_OK)
     {
@@ -551,11 +733,34 @@ int flash_read_sync(flash_handle_t flash_handle, uint32_t address,
 
     if (r_count < size)
     {
-        if (osal_semaphore_wait(flash_handle->desc.sem, FLASH_MAX_WAIT_TIME) ==
-                false)
+        uint32_t irq_stat;
+
+        qspi_enable_int(QSPI_INDDONE_AND_XFERBRCH);
+
+        /* If done/watermark already pending while masked, service it now. */
+        irq_stat = qspi_get_int_status();
+        if ((irq_stat & (QSPI_IND_OPDONE | QSPI_XFER_LVLBRCH)) != 0U)
         {
-            ERROR("Read failed due to timesout");
-            return -ETIMEDOUT;
+            qspi_isr(&flash_handle->desc);
+        }
+
+        /*
+         * Always wait unless ISR already completed with IND_OPDONE and
+         * posted (bytes_left hits 0 only after a true done in the ISR).
+         */
+        if (flash_handle->desc.bytes_left > 0U)
+        {
+            if (osal_semaphore_wait(flash_handle->desc.sem,
+                    FLASH_MAX_WAIT_TIME) == false)
+            {
+                ERROR("Read failed due to timesout");
+                return -ETIMEDOUT;
+            }
+        }
+        else
+        {
+            /* ISR already finished + posted; consume the token. */
+            (void)osal_semaphore_wait(flash_handle->desc.sem, 0);
         }
     }
     qspi_disable_int(QSPI_XFER_LVLBRCH | QSPI_IND_OPDONE);
@@ -574,6 +779,20 @@ int flash_read_sync(flash_handle_t flash_handle, uint32_t address,
     return ret;
 }
 
+#ifdef AGILEX27
+#if QSPI_ENABLE_INT_MODE
+int flash_read_async(flash_handle_t flash_handle, uint32_t address,
+        uint8_t *buffer, uint32_t size)
+{
+    if ((flash_handle == NULL) || (size == 0U) || (buffer == NULL))
+    {
+        ERROR("Invalid arguments");
+        return -EINVAL;
+    }
+    return flash_start_async_transfer(flash_handle, address, buffer, size, false);
+}
+#endif
+#else
 #if QSPI_ENABLE_INT_MODE
 int flash_read_async(flash_handle_t flash_handle, uint32_t address,
         uint8_t *buffer, uint32_t size)
@@ -640,6 +859,7 @@ int flash_read_async(flash_handle_t flash_handle, uint32_t address,
     return 0;
 }
 #endif
+#endif
 
 int flash_close(flash_handle_t flash_handle)
 {
@@ -676,3 +896,4 @@ int flash_close(flash_handle_t flash_handle)
 
     return 0;
 }
+

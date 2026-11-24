@@ -4,11 +4,24 @@
  * SPDX-License-Identifier: MIT-0
  */
 
+/*
+    File: Platform Driver Implementation
+
+    Driver for the Platform: 1 function.
+*/
+
+/*
+    Constants: Platform constants
+
+    ALT_SYSMGR_SCRATCH_REG_POR_1_REVA_WORKAROUND_MASK - Agilex5 A0 workaround detection mask.
+*/
+
 #include <stdint.h>
 
 #include "socfpga_defines.h"
 #include "socfpga_sys_mngr_reg.h"
 #include "socfpga_platform.h"
+
 
 /*
  * Agilex5 A0 workaround detection mask.
@@ -23,7 +36,7 @@ socfpga_variant_t socfpga_platform_get_variant(void)
     return PLAT_AGILEX27;
 #else
     uint32_t reg_val = RD_REG32(SYS_MNGR_BASE_ADDR + SYS_MNGR_BOOT_SCRATCH_POR1);
-
+    
     if ((reg_val & ALT_SYSMGR_SCRATCH_REG_POR_1_REVA_WORKAROUND_MASK) != 0U)
     {
         return PLAT_AGILEX5_REVA;

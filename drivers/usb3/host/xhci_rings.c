@@ -7,6 +7,15 @@
  * Rings sub-module.
  */
 
+/*
+    File: xHCI Rings Driver Implementation
+
+    Low level driver implementation for SoC FPGA USB3.1 XHCI controller.
+
+    They are xhci_crcr_init, init_xhc_event_ring, allocate_ring_segment,
+    alloc_command_ring, is_link_trb and get_next_trb_segment.
+*/
+
 #include <stdlib.h>
 #include "socfpga_cache.h"
 #include "socfpga_defines.h"
@@ -133,6 +142,8 @@ int init_xhc_event_ring(struct xhci_data *xhci_ptr)
             XHCI_EVENT_RING_SEG_LENGTH * sizeof(xhci_trb_t));
 
     xer_ring->trb_count = XHCI_EVENT_RING_SEG_LENGTH;
+    /* Producer starts with Cycle=1; SW CCS must match to consume. */
+    xer_ring->xer_ccs = 1U;
 
     xer_ring->erst_ptr->seg_addr = (uint64_t)xer_ring->xer_enqueue_ptr;
     /* number of trbs in the segment */

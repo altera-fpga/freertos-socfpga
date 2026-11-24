@@ -18,7 +18,6 @@
 #include "FreeRTOSConfig.h"
 #include "task.h"
 #include "socfpga_uart.h"
-#include "socfpga_timer.h"
 #include "osal.h"
 #include "osal_log.h"
 
@@ -30,10 +29,10 @@
  *
  * @details
  * @section uart_dma_desc Description
- * This sample demonstrates using the UART driver in DMA mode. It performs a
- * bulk DMA write (TX) followed by a bulk DMA read (RX) of a fixed number of
- * bytes, then echoes the received data back to the sender for verification.
- * Transfer timing and throughput are printed after each operation.
+ * This sample demonstrates using the UART driver in DMA mode. The user types
+ * a line of up to @c UART_DMA_MAX_XFER_SIZE bytes and presses Enter. Every
+ * byte is received with a DMA RX transfer, and the whole line is then echoed
+ * back with a single DMA TX transfer.
  *
  * @section uart_dma_pre Prerequisites
  * - A serial terminal must be connected to the board's UART interface.
@@ -46,7 +45,7 @@
  * @section uart_dma_param Configurable Parameters
  * - UART instance: @c UART_INSTANCE
  * - Baud rate: @c UART_BAUD_RATE
- * - Transfer size: @c XFER_SIZE
+ * - Maximum line length: @c UART_DMA_MAX_XFER_SIZE
  * - DMA channel selection:
  *   - TX: @c UART_DMA_TX_INSTANCE, @c UART_DMA_TX_CHANNEL, @c UART_DMA_TX_PRIO
  *   - RX: @c UART_DMA_RX_INSTANCE, @c UART_DMA_RX_CHANNEL, @c UART_DMA_RX_PRIO
@@ -54,14 +53,15 @@
  * @section uart_dma_how_to How to Run
  * 1. Build and flash the application.
  * 2. Connect a serial terminal at the configured baud rate.
- * 3. When prompted, send exactly @c XFER_SIZE bytes from the terminal.
- * 4. Observe the terminal for status and timing output.
+ * 3. When prompted, type 0 to @c UART_DMA_MAX_XFER_SIZE bytes and press
+ *    Enter. Input also ends automatically once the maximum is reached.
+ * 4. Observe the terminal for the echoed data and status output.
  *
  * @section uart_dma_result Expected Results
- * - The sample writes a prompt message via DMA.
- * - @c XFER_SIZE bytes are received via DMA RX.
  * - The received bytes are echoed back via DMA TX.
- * - TX and RX throughput figures are printed.
+ * - The number of received bytes is printed.
+ * - If Enter is pressed without any data, the sample reports that there
+ *   is nothing to echo and completes.
  *
  * @{
  */
@@ -74,10 +74,10 @@
 #define UART_BAUD_RATE      115200U
 
 /**
- * Number of bytes to receive and echo back in the DMA loopback test.
- * Keep this small enough to type easily on a terminal.
+ * Maximum number of bytes accepted in one line. The UART driver limits a
+ * single DMA transfer to 2048 bytes.
  */
-#define XFER_SIZE           9
+#define UART_DMA_MAX_XFER_SIZE    256U
 
 /**
  * Configurable parameters for UART DMA transfer
@@ -90,101 +90,50 @@
 #define UART_DMA_RX_CHANNEL     DMA_CH2
 #define UART_DMA_RX_PRIO        1U
 
-/**
- * Timer configuration used to measure transfer time.
- * The timer counts down; elapsed time is computed from the delta of remaining
- * microseconds.
- */
-#define TIMER_INSTANCE      TIMER_SYS0
-#define TIMER_PERIOD_US     0xFFFFFFFFU
-
-#define PROMPT_STR \
-    "\n\rUART DMA sample: send " XFER_SIZE_TEXT " bytes to start the test.\n\r"
-
-/* Two-level stringify: inner macro expands the token, outer stringifies it */
-#define XFER_SIZE_STR_(x)    #x
-#define XFER_SIZE_STR(x)     XFER_SIZE_STR_(x)
-#define XFER_SIZE_TEXT       XFER_SIZE_STR(XFER_SIZE)
-
 static uart_handle_t uart_handle;
 
-static uint32_t timer_elapsed_us(uint32_t start_rem_us, uint32_t end_rem_us,
-        uint32_t wrap_us)
+/**
+ * @brief Print a string with polling (bypasses DMA).
+ */
+static void uart_puts(const char *str)
 {
-    if (start_rem_us >= end_rem_us)
-    {
-        return start_rem_us - end_rem_us;
-    }
-    return start_rem_us + (wrap_us - end_rem_us);
+    (void)uart_write_polling(uart_handle, (uint8_t *)str,
+            (uint32_t)strlen(str));
 }
 
 /**
- * @brief Perform a DMA bulk write and return elapsed time in microseconds.
+ * @brief Receive a line via DMA, one byte per DMA transfer.
  *
- * @param[in]  buf         Buffer to transmit (must be cache-line aligned).
- * @param[in]  nbytes      Number of bytes to transmit.
- * @param[out] elapsed_us  Time taken for the transfer.
- * @param[in]  timer_h     Open timer handle used for timing.
- * @param[in]  timer_wrap  Timer wrap value in microseconds.
+ * Stops on carriage return / line feed or when @p max_len bytes are received.
+ * The terminating character is not stored.
+ *
+ * @param[out] buf      Buffer to receive into.
+ * @param[in]  max_len  Maximum number of bytes to receive.
+ * @param[out] len      Number of bytes received.
  * @return 0 on success, negative errno on failure.
  */
-static int32_t uart_dma_timed_write(uint8_t *buf, uint32_t nbytes,
-        uint32_t *elapsed_us, timer_handle_t timer_h, uint32_t timer_wrap)
+static int32_t uart_dma_read_line(uint8_t *buf, uint32_t max_len,
+        uint32_t *len)
 {
-    uint32_t start_us = 0U;
-    uint32_t end_us = 0U;
+    /* Cache-line aligned so the driver's cache maintenance stays local */
+    static uint8_t rx_byte[64] __attribute__((aligned(64)));
+    uint32_t count = 0U;
 
-    if (timer_get_value_us(timer_h, &start_us) != 0)
+    while (count < max_len)
     {
-        return -EIO;
+        if (uart_read_sync(uart_handle, rx_byte, 1U) != 0)
+        {
+            return -EIO;
+        }
+        if ((rx_byte[0] == (uint8_t)'\r') || (rx_byte[0] == (uint8_t)'\n'))
+        {
+            break;
+        }
+        buf[count] = rx_byte[0];
+        count++;
     }
 
-    if (uart_write_sync(uart_handle, buf, nbytes) != 0)
-    {
-        return -EIO;
-    }
-
-    if (timer_get_value_us(timer_h, &end_us) != 0)
-    {
-        return -EIO;
-    }
-
-    *elapsed_us = timer_elapsed_us(start_us, end_us, timer_wrap);
-    return 0;
-}
-
-/**
- * @brief Perform a DMA bulk read and return elapsed time in microseconds.
- *
- * @param[in]  buf         Buffer to receive into (must be cache-line aligned).
- * @param[in]  nbytes      Number of bytes to receive.
- * @param[out] elapsed_us  Time taken for the transfer.
- * @param[in]  timer_h     Open timer handle used for timing.
- * @param[in]  timer_wrap  Timer wrap value in microseconds.
- * @return 0 on success, negative errno on failure.
- */
-static int32_t uart_dma_timed_read(uint8_t *buf, uint32_t nbytes,
-        uint32_t *elapsed_us, timer_handle_t timer_h, uint32_t timer_wrap)
-{
-    uint32_t start_us = 0U;
-    uint32_t end_us = 0U;
-
-    if (timer_get_value_us(timer_h, &start_us) != 0)
-    {
-        return -EIO;
-    }
-
-    if (uart_read_sync(uart_handle, buf, nbytes) != 0)
-    {
-        return -EIO;
-    }
-
-    if (timer_get_value_us(timer_h, &end_us) != 0)
-    {
-        return -EIO;
-    }
-
-    *elapsed_us = timer_elapsed_us(start_us, end_us, timer_wrap);
+    *len = count;
     return 0;
 }
 
@@ -198,17 +147,13 @@ void uart_dma_task(void)
      * cache_force_write_back / cache_force_invalidate operate on whole
      * cache lines and do not corrupt adjacent data.
      */
-    static uint8_t rx_buf[XFER_SIZE] __attribute__((aligned(64)));
-    static uint8_t tx_buf[XFER_SIZE] __attribute__((aligned(64)));
+    static uint8_t rx_buf[UART_DMA_MAX_XFER_SIZE] __attribute__((aligned(64)));
+    static uint8_t tx_buf[UART_DMA_MAX_XFER_SIZE] __attribute__((aligned(64)));
 
     uart_config_t uart_cfg;
     uart_dma_config_t dma_cfg;
-    timer_handle_t timer_handle;
-    uint32_t timer_wrap_us = 0U;
-    uint32_t tx_time_us = 0U;
-    uint32_t rx_time_us = 0U;
-    uint64_t tx_bps = 0U;
-    uint64_t rx_bps = 0U;
+    char msg[96];
+    uint32_t rx_len = 0U;
     int32_t retval;
 
     PRINT("Sample application for UART (DMA)");
@@ -238,39 +183,14 @@ void uart_dma_task(void)
     PRINT("UART configured: %u baud, 8N1", UART_BAUD_RATE);
 
     /* ------------------------------------------------------------------
-     * Open and start the timer used for throughput measurement
+     * Send the prompt BEFORE enabling DMA.
+     * String literals live in .rodata (flash); the DMA engine cannot read
+     * from flash. uart_write_polling bypasses DMA and cache entirely.
      * ------------------------------------------------------------------ */
-    timer_handle = timer_open(TIMER_INSTANCE);
-    if (timer_handle == NULL)
-    {
-        ERROR("Failed to open timer instance");
-        (void)uart_close(uart_handle);
-        return;
-    }
-
-    if (timer_set_period_us(timer_handle, TIMER_PERIOD_US) != 0)
-    {
-        ERROR("Failed to set timer period");
-        (void)timer_close(timer_handle);
-        (void)uart_close(uart_handle);
-        return;
-    }
-
-    if (timer_start(timer_handle) != 0)
-    {
-        ERROR("Failed to start timer");
-        (void)timer_close(timer_handle);
-        (void)uart_close(uart_handle);
-        return;
-    }
-
-    if (timer_get_value_us(timer_handle, &timer_wrap_us) != 0)
-    {
-        ERROR("Failed to read timer wrap value");
-        (void)timer_close(timer_handle);
-        (void)uart_close(uart_handle);
-        return;
-    }
+    (void)snprintf(msg, sizeof(msg),
+            "\n\rUART DMA sample: type up to %u bytes and press Enter.\n\r",
+            UART_DMA_MAX_XFER_SIZE);
+    uart_puts(msg);
 
     /* ------------------------------------------------------------------
      * Enable DMA on the UART
@@ -282,84 +202,56 @@ void uart_dma_task(void)
     dma_cfg.rx_channel  = UART_DMA_RX_CHANNEL;
     dma_cfg.rx_prio     = UART_DMA_RX_PRIO;
 
-    /* ------------------------------------------------------------------
-     * Send the prompt BEFORE enabling DMA.
-     * String literals live in .rodata (flash); the DMA engine cannot read
-     * from flash. uart_write_polling bypasses DMA and cache entirely.
-     * ------------------------------------------------------------------ */
-    (void)uart_write_polling(uart_handle, (uint8_t *)PROMPT_STR,
-            sizeof(PROMPT_STR) - 1U);
-
     retval = uart_ioctl(uart_handle, UART_ENABLE_DMA, &dma_cfg);
     if (retval != 0)
     {
         ERROR("Failed to enable UART DMA");
-        (void)timer_close(timer_handle);
         (void)uart_close(uart_handle);
         return;
     }
 
     /* ------------------------------------------------------------------
-     * DMA RX: receive XFER_SIZE bytes
+     * DMA RX: receive until Enter or the maximum size
      * ------------------------------------------------------------------ */
-    (void)uart_write_polling(uart_handle,
-            (uint8_t *)"Waiting for DMA RX...\n\r", 24U);
+    uart_puts("Waiting for DMA RX...\n\r");
 
     (void)memset(rx_buf, 0, sizeof(rx_buf));
-
-    retval = uart_dma_timed_read(rx_buf, XFER_SIZE, &rx_time_us,
-            timer_handle, timer_wrap_us);
+    retval = uart_dma_read_line(rx_buf, UART_DMA_MAX_XFER_SIZE, &rx_len);
     if (retval != 0)
     {
         ERROR("DMA RX failed");
         (void)uart_ioctl(uart_handle, UART_DISABLE_DMA, NULL);
-        (void)timer_close(timer_handle);
         (void)uart_close(uart_handle);
         return;
     }
 
-    if (rx_time_us == 0U)
-    {
-        ERROR("RX time measured as 0 us");
-        (void)uart_ioctl(uart_handle, UART_DISABLE_DMA, NULL);
-        (void)timer_close(timer_handle);
-        (void)uart_close(uart_handle);
-        return;
-    }
-
-    rx_bps = ((uint64_t)XFER_SIZE * 1000000ULL) / rx_time_us;
-    (void)uart_write_polling(uart_handle,
-            (uint8_t *)"DMA RX done. Echoing back via DMA TX...\n\r", 42U);
+    (void)snprintf(msg, sizeof(msg), "DMA RX done: %u bytes received.\n\r",
+            (unsigned int)rx_len);
+    uart_puts(msg);
 
     /* ------------------------------------------------------------------
      * DMA TX: echo received data back.
      * tx_buf is a static RAM buffer — safe for DMA source.
      * ------------------------------------------------------------------ */
-    (void)memcpy(tx_buf, rx_buf, XFER_SIZE);
-
-    retval = uart_dma_timed_write(tx_buf, XFER_SIZE, &tx_time_us,
-            timer_handle, timer_wrap_us);
-    if (retval != 0)
+    if (rx_len == 0U)
     {
-        ERROR("DMA TX failed");
-        (void)uart_ioctl(uart_handle, UART_DISABLE_DMA, NULL);
-        (void)timer_close(timer_handle);
-        (void)uart_close(uart_handle);
-        return;
+        uart_puts("No data received, nothing to echo.\n\r");
     }
-
-    if (tx_time_us == 0U)
+    else
     {
-        ERROR("TX time measured as 0 us");
-        (void)uart_ioctl(uart_handle, UART_DISABLE_DMA, NULL);
-        (void)timer_close(timer_handle);
-        (void)uart_close(uart_handle);
-        return;
-    }
+        uart_puts("Echoing back via DMA TX...\n\r");
+        (void)memcpy(tx_buf, rx_buf, rx_len);
 
-    tx_bps = ((uint64_t)XFER_SIZE * 1000000ULL) / tx_time_us;
-    (void)uart_write_polling(uart_handle,
-            (uint8_t *)"\n\rDMA TX echo done.\n\r", 21U);
+        retval = uart_write_sync(uart_handle, tx_buf, rx_len);
+        if (retval != 0)
+        {
+            ERROR("DMA TX failed");
+            (void)uart_ioctl(uart_handle, UART_DISABLE_DMA, NULL);
+            (void)uart_close(uart_handle);
+            return;
+        }
+        uart_puts("\n\rDMA TX echo done.\n\r");
+    }
 
     /* ------------------------------------------------------------------
      * Disable DMA, release resources
@@ -370,10 +262,7 @@ void uart_dma_task(void)
         ERROR("Failed to disable UART DMA");
     }
 
-    (void)timer_close(timer_handle);
-
-    (void)uart_write_polling(uart_handle,
-            (uint8_t *)"UART DMA sample application completed.\n\r", 40U);
+    uart_puts("UART DMA sample application completed.\n\r");
 
     retval = uart_close(uart_handle);
     if (retval != 0)

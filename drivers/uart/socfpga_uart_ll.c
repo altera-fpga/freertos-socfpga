@@ -6,6 +6,13 @@
  * Low level driver implementation for UART
  */
 
+/*
+    File: UART Low-Level Driver Implementation
+
+    Implements the UART low-level driver: 17 functions, 4 of them local to
+    this file.
+*/
+
 #include <string.h>
 #include "osal.h"
 
@@ -28,6 +35,19 @@
 #include "socfpga_uart_reg.h"
 #include "socfpga_rst_mngr.h"
 
+/*
+    Function: uart_enable_clock
+
+    Enable clock for UART
+*/
+
+#ifndef HV_GUEST_NO_CLKMGR
+/* On partitions where the clock-manager and reset-manager MMIO windows are
+ * NOT passed through to this guest (HV_GUEST_NO_CLKMGR=ON), these four helpers
+ * can never run -- the boot loader has already enabled the peripheral clock
+ * and brought the UART out of reset. Compile them out so -Werror=unused-function
+ * stays clean. */
+
 /**
  * @brief Enable clock for UART
  */
@@ -43,9 +63,12 @@ static void uart_enable_clock(uint32_t instance)
 #endif
 }
 
-/**
- * @brief Disable UART clock
- */
+/*
+    Function: uart_disable_clock
+
+    Disable UART clock
+*/
+
 static void uart_disable_clock(uint32_t instance)
 {
 #ifdef AGILEX27
@@ -58,9 +81,12 @@ static void uart_disable_clock(uint32_t instance)
 #endif
 }
 
-/**
- * @brief Assert UART reset
- */
+/*
+    Function: uart_assert_reset
+
+    Assert UART reset
+*/
+
 static void uart_assert_reset(uint32_t instance)
 {
     reset_periphrl_t reset_inst;
@@ -68,15 +94,19 @@ static void uart_assert_reset(uint32_t instance)
     (void)rstmgr_assert_reset(reset_inst);
 }
 
-/**
- * @brief Deassert UART reset
- */
+/*
+    Function: uart_deassert_reset
+
+    Deassert UART reset
+*/
+
 static void uart_deassert_reset(uint32_t instance)
 {
     reset_periphrl_t reset_inst;
     reset_inst = (instance == 1U) ? RST_UART1: RST_UART0;
     (void)rstmgr_deassert_reset(reset_inst);
 }
+#endif /* !HV_GUEST_NO_CLKMGR */
 
 /**
  * @brief Initialize UART and configure the FIFO
@@ -94,6 +124,15 @@ static void uart_deassert_reset(uint32_t instance)
 */
 void uart_init(uint32_t instance)
 {
+#ifdef HV_GUEST_NO_CLKMGR
+    /* When this guest's partition does not own CLK_PERPLL / RST (typically a
+     * hypervisor / static-partitioning setup with HV_GUEST_NO_CLKMGR=ON), the
+     * boot loader has already enabled the peripheral clock and brought the
+     * UART out of reset before our entry, so we only need to (re)configure
+     * the FIFO here. Touching the clock or reset MMIO would cause a stage-2
+     * fault and abort the VM under HYPERVISOR. */
+    uart_config_fifo(GET_UART_BASE_ADDRESS(instance));
+#else
     volatile int32_t i = 0;
     uart_enable_clock(instance);
 
@@ -113,19 +152,30 @@ void uart_init(uint32_t instance)
     }
 
     uart_config_fifo(GET_UART_BASE_ADDRESS(instance));
+#endif
 }
 
-/**
- * @brief Deinitialize UART
- */
+/*
+    Function: uart_deinit
+
+    Deinitialize UART
+*/
 void uart_deinit(uint32_t instance)
 {
+#ifdef HV_GUEST_NO_CLKMGR
+    /* This partition does not own clock/reset; the guest must not touch
+     * CLK_PERPLL. */
+    (void)instance;
+#else
     uart_disable_clock(instance);
+#endif
 }
 
-/**
- * @brief Configure UART
- */
+/*
+    Function: uart_set_config
+
+    Configure UART
+*/
 void uart_set_config(uint32_t base_address, uart_partity_t parity,
         uart_stop_bits_t stopbit, uint32_t wordlen)
 {
@@ -159,11 +209,21 @@ void uart_set_config(uint32_t base_address, uart_partity_t parity,
     WR_REG32((base_address + UART_LCR), val);
 }
 
-/**
- * @brief Set UART baud rate
- */
+/*
+    Function: uart_set_baud
+
+    Set UART baud rate
+*/
 uint32_t uart_set_baud(uint32_t base_address, uint32_t baud)
 {
+#ifdef HV_GUEST_NO_CLKMGR
+    /* The clock manager isn't passed through to this guest, so we cannot
+     * compute the divisor; the boot loader has already configured the UART
+     * for 115200-8N1. Honour the request silently and report success. */
+    (void)base_address;
+    (void)baud;
+    return 1U;
+#else
     uint32_t peri_clk = 0U;
     uint32_t lcr_var;
     uint32_t val;
@@ -202,11 +262,14 @@ uint32_t uart_set_baud(uint32_t base_address, uint32_t baud)
     WR_REG32((base_address + UART_LCR), lcr_data);
 
     return 1U;
+#endif
 }
 
-/**
- * @brief Configure UART FIFO
- */
+/*
+    Function: uart_config_fifo
+
+    Configure UART FIFO
+*/
 void uart_config_fifo(uint32_t base_address)
 {
     uint32_t val = 0U;
@@ -280,9 +343,11 @@ void uart_get_config(uint32_t base_address, uint32_t *baud,
     *wordlen = bf_val + 5U;
 }
 
-/**
- * @brief Get UART baud rate
- */
+/*
+    Function: uart_get_baud
+
+    Get UART baud rate
+*/
 uint32_t uart_get_baud(uint32_t base_address)
 {
     uint32_t lcr_var;
@@ -339,9 +404,11 @@ uint32_t uart_get_baud(uint32_t base_address)
     return baud;
 }
 
-/**
- * @brief Get UART interrupt status
- */
+/*
+    Function: get_int_status
+
+    Get UART interrupt status
+*/
 uint32_t get_int_status(uint32_t base_address)
 {
     volatile uint32_t val;
@@ -373,9 +440,11 @@ uint32_t get_int_status(uint32_t base_address)
     return ret;
 }
 
-/**
- * @brief Write data to UART transmit FIFO
- */
+/*
+    Function: uart_write_fifo
+
+    Write data to UART transmit FIFO
+*/
 uint16_t uart_write_fifo(uint32_t base_address, uint8_t *const buf,
         uint32_t bytes)
 {
@@ -399,9 +468,11 @@ uint16_t uart_write_fifo(uint32_t base_address, uint8_t *const buf,
     return bytes_done;
 }
 
-/**
- * @brief Read data from UART receive FIFO
- */
+/*
+    Function: uart_read_fifo
+
+    Read data from UART receive FIFO
+*/
 uint16_t uart_read_fifo(uint32_t base_address, uint8_t *const buf,
         uint32_t bytes)
 {
@@ -426,9 +497,11 @@ uint16_t uart_read_fifo(uint32_t base_address, uint8_t *const buf,
     return bytes_done;
 }
 
-/**
- * @brief Enable UART interrupts
- */
+/*
+    Function: uart_enable_interrupt
+
+    Enable UART interrupts
+*/
 void uart_enable_interrupt(uint32_t base_address, uart_interrupt_id_t id)
 {
     uint32_t val;
@@ -458,9 +531,11 @@ void uart_enable_interrupt(uint32_t base_address, uart_interrupt_id_t id)
     }
 }
 
-/**
- * @brief Disable UART interrupts
- */
+/*
+    Function: uart_disable_interrupt
+
+    Disable UART interrupts
+*/
 void uart_disable_interrupt(uint32_t base_address, uart_interrupt_id_t id)
 {
     uint32_t val;
@@ -490,9 +565,11 @@ void uart_disable_interrupt(uint32_t base_address, uart_interrupt_id_t id)
     }
 }
 
-/**
- * @brief Polling write to UART Tx
- */
+/*
+    Function: uart_tx_polling
+
+    Polling write to UART Tx
+*/
 uint32_t uart_tx_polling(uint32_t base_address, uint8_t *const buf,
         uint32_t nbytes)
 {

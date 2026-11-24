@@ -109,6 +109,7 @@
 #define SMMU_TBU_SID_VAL(sid)    ((((uint32_t)(sid)) << 16) | ((uint32_t)(sid)))
 /* WSTREAMIDEN | RSTREAMIDEN */
 #define SMMU_TBU_STREAM_CTRL_EN    0x3U
+#define SMMU_CMDQ_IDX_MASK         0x1FU
 
 static void smmu_prepare_context_1tb(void);
 static void smmu_prepare_context_512mb(void);
@@ -494,13 +495,6 @@ int32_t smmu_enable(void)
 
     WR_REG32(SMMU_BASE_ADDR + SMMU_CR1, reg_val);
 
-    /* Invalidate STE/TLBI before SMMUEN so first DMA sees valid bypass STEs */
-    ret = smmu_manage_command_queue();
-    if (ret == SMMU_OP_FAIL)
-    {
-        return -EIO;
-    }
-
     reg_val = RD_REG32(SMMU_BASE_ADDR + SMMU_CR0);
     reg_val |= (1U << SMMU_CR0_SMMUEN_POS);
     WR_REG32(SMMU_BASE_ADDR + SMMU_CR0, reg_val);
@@ -516,6 +510,13 @@ int32_t smmu_enable(void)
 
     } while ((reg_val & (1U << SMMU_CR0_SMMUEN_POS)) == 0U);
 
+    /* Invalidate STE/TLBI after SMMUEN is acknowledged. Invalidating while
+     * the SMMU is disabled breaks the SDM bitstream read on Agilex5. */
+    ret = smmu_manage_command_queue();
+    if (ret == SMMU_OP_FAIL)
+    {
+        return -EIO;
+    }
     return 0;
 }
 
@@ -575,7 +576,11 @@ static int32_t smmu_manage_command_queue(void)
         reg_val = RD_REG32(SMMU_BASE_ADDR + SMMU_CMDQ_CONS);
         retry--;
 
-    } while((reg_val & index) == 0U);
+        /*
+         * The queue has 2^4 entries, so CONS[4:0] is the index plus wrap bit.
+         * Wait until every queued command (up to CMD_SYNC) has been consumed.
+         */
+    } while ((reg_val & SMMU_CMDQ_IDX_MASK) != (uint32_t)index);
 
     return SMMU_OP_SUCCESS;
 }

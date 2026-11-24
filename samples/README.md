@@ -56,3 +56,16 @@ all interrupt-mode buffers remain byte arrays.
 
 The I2C and I3C tests work for the SM Devkit only, given the right device
 address. The classic tests have been tested on Agilex27 Simics only.
+
+**2.3 Agilex 5 DE25-Nano board**
+
+The DE25-Nano uses UART1 for the console. Add `-DBOARD=DE25NANO` when
+configuring `usb_otg_sample` for this board:
+```bash
+cmake -B <build-dir> . -DCMAKE_BUILD_TYPE=Release -DSOC=AGILEX5 -DCORE=A55 -DBOARD=DE25NANO -DSOF_PATH=<path to .sof file> -DPFG_SDMMC=<.pfg for sd/mmc> -DPFG_QSPI=<.pfg for qspi>
+```
+Or with the top-level Makefile:
+```bash
+make SOC=AGILEX5 BOARD=DE25NANO usb_otg_sample
+```
+Other samples do not use `BOARD` yet and keep the console on UART0.

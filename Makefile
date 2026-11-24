@@ -126,6 +126,11 @@ ifneq ($(HV_GUEST_MEM_SIZE),)
 CMAKE_ARGS += -DHV_GUEST_MEM_SIZE=$(HV_GUEST_MEM_SIZE)
 endif
 
+# (Optional) BOARD is used to select the board type.
+ifneq ($(BOARD),)
+CMAKE_ARGS += -DBOARD=$(BOARD)
+endif
+
 #demo path for hello world and demo applications
 DEMO_PATH := FreeRTOS/Demo/SOCFPGA/apps
 SAMPLES_PATH := samples/

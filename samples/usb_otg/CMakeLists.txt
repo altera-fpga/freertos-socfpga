@@ -12,6 +12,11 @@ set(FREERTOS_TCPIP n)
 set(FREERTOS_LIBRSU n)
 set(FREERTOS_LIBFCS n)
 
+# Optional TinyUSB debug level (e.g. -DTUSB_DEBUG=2) to print assert locations
+if(DEFINED TUSB_DEBUG)
+    add_compile_definitions(CFG_TUSB_DEBUG=${TUSB_DEBUG})
+endif()
+
 FetchContent_Declare(
     freertos
     SOURCE_DIR ${CMAKE_SOURCE_DIR}/../../
@@ -28,6 +33,17 @@ include(${freertos_SOURCE_DIR}/tools/target_socfpga.cmake)
 
 # target
 add_executable(${PROJECT_NAME}.elf)
+
+# This executable is created outside the fetched FreeRTOS project, so
+# top-level add_compile_definitions() calls are not inherited. Propagate the
+# SoC (and, for boards that need it, the BOARD) selection explicitly.
+if(SOC STREQUAL "AGILEX5")
+    target_compile_definitions(${PROJECT_NAME}.elf PRIVATE AGILEX5)
+endif()
+if(DEFINED BOARD AND BOARD STREQUAL "DE25NANO")
+    # DE25-Nano routes UART1 instead of UART0; see FreeRTOSConfig.h.
+    target_compile_definitions(${PROJECT_NAME}.elf PRIVATE DE25NANO)
+endif()
 
 #Add image generation
 generate_bin_file(${PROJECT_NAME}.elf)

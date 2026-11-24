@@ -242,6 +242,18 @@ The following parameters can be specified during the CMake configuration stage:
 
   With all four flags **OFF** (the default), the image matches the normal standalone build.
 
+- **Board variant (optional)**<br>
+  Only needed for boards whose wiring differs from the SOC's default. Leave it unset for the Agilex 5 SoC development kit. The supported value is `DE25NANO`, for the Agilex 5 DE25-Nano board, which uses UART1 for the console instead of UART0.
+  ```bash
+  -DBOARD=DE25NANO
+  ```
+  Using the Makefile:
+  ```bash
+  make SOC=AGILEX5 BOARD=DE25NANO usb_otg_sample
+  make SOC=AGILEX5 BOARD=DE25NANO hello_world
+  ```
+  `BOARD=DE25NANO` defines `DE25NANO` and sets `configCONSOLE_UART_ID` to 1. It currently applies to `usb_otg_sample` and `hello_world`; other samples keep the console on UART0. Any other value stops the build at configure time. `BOARD` is independent of `PLATFORM=SIMICS|BOARD`, which selects Simics or hardware.
+
 - **ATF Log Level**<br>
   The default ATF log level is set to `LOG_LEVEL_NOTICE`. To use a different ATF debug log level, specify it using:
   ```bash

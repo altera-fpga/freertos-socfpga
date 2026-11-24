@@ -86378,7 +86378,7 @@ new file mode 100644
 index 000000000..c61e54908
 --- /dev/null
 +++ b/src/portable/socfpga/dwc2/hcd_dwc2.c
-@@ -0,0 +1,1512 @@
+@@ -0,0 +1,1517 @@
 +/*
 + * The MIT License (MIT)
 + *
@@ -86852,7 +86852,7 @@ index 000000000..c61e54908
 +  // configure fixed-allocated fifo scheme
 +  dfifo_host_init(rhport);
 +
-+  dwc2->hprt = HPRT_W1_MASK; // clear all write-1-clear bits
++  dwc2->hprt = HPRT_W1_MASK & ~HPRT_SUSPEND; // clear write-1-clear bits
 +  dwc2->hprt = HPRT_POWER; // turn on VBUS
 +
 +  // Enable required interrupts
@@ -86868,6 +86868,11 @@ index 000000000..c61e54908
 +// Enable USB interrupt
 +void hcd_dwc2_int_enable (uint8_t rhport) {
 +  dwc2_int_set(rhport, TUSB_ROLE_HOST, true);
++
++  dwc2_regs_t* dwc2 = DWC2_REG(rhport);
++  if (dwc2->hprt & HPRT_CONN_STATUS) {
++    hcd_event_device_attach(rhport, false);
++  }
 +}
 +
 +// Disable USB interrupt

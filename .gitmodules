@@ -6,7 +6,7 @@
 	url = https://github.com/FreeRTOS/FreeRTOS-Plus-TCP.git
 [submodule "tools/ATF"]
 	path = tools/ATF
-	url = https://github.com/altera-innersource/applications.fpga.soc.arm-trusted-firmware-dev.git
+	url = https://github.com/altera-fpga/arm-trusted-firmware.git
 	branch = socfpga_v2.15.1
 [submodule "fcs/libfcs"]
 	path = fcs/libfcs
